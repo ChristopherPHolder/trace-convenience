@@ -79,11 +79,19 @@ export class ComparisonService {
     unique(this._traces().flatMap(({ trace }) => endAnchorsIn(trace))),
   );
 
-  /** Adds the trace loaded on the upload screen, once, if there is room. */
+  /** Loaded traces already put in the comparison, so a removed one stays removed. */
+  private readonly includedLoadedTraces = new Set<string>();
+
+  /**
+   * Adds the trace loaded on the upload screen, if there is room. Each loaded
+   * trace is added at most once: removing it from the comparison and coming
+   * back to the tab does not bring it back.
+   */
   includeLoadedTrace(): void {
     const file = this.traceService.currentFile();
     if (!file?.parsedData || this.isFull()) return;
-    if (this._traces().some((trace) => trace.id === file.id)) return;
+    if (this.includedLoadedTraces.has(file.id)) return;
+    this.includedLoadedTraces.add(file.id);
     this.add({
       id: file.id,
       fileName: file.name,

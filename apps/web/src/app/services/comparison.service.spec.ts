@@ -27,6 +27,28 @@ describe("ComparisonService", () => {
     ]);
   });
 
+  it("does not bring back a loaded trace that was removed", () => {
+    traceService.addFile(traceFile("today.json"), traceWithScreenshotsAt([0, 100]));
+    service.includeLoadedTrace();
+
+    service.remove(service.traces()[0].id);
+    service.includeLoadedTrace();
+
+    expect(service.traces()).toEqual([]);
+  });
+
+  it("adds a newly loaded trace after the first was removed", () => {
+    traceService.addFile(traceFile("today.json"), traceWithScreenshotsAt([0, 100]));
+    service.includeLoadedTrace();
+    service.remove(service.traces()[0].id);
+
+    traceService.clearAll();
+    traceService.addFile(traceFile("fixed.json"), traceWithScreenshotsAt([0, 100]));
+    service.includeLoadedTrace();
+
+    expect(service.traces().map((trace) => trace.label)).toEqual(["fixed"]);
+  });
+
   it("adds trace files and reports the ones it cannot read", async () => {
     const errors = await service.addFiles([
       fileOf("cached.json", traceWithScreenshotsAt([0, 50])),
