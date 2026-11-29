@@ -1,4 +1,5 @@
 import type { ComparisonLayout, ComparisonRow, ComparisonVerdict } from "../comparison";
+import { estimateLabelWidth } from "../markers";
 import { formatTimestamp } from "../time";
 import {
   PAINT_FONT,
@@ -30,6 +31,19 @@ const AXIS_HEIGHT = 36;
 const MARKER_ROW = 18;
 const MIN_WIDTH = 480;
 
+/**
+ * The largest canvas side and area the exports use. Browsers refuse larger
+ * canvases (Chrome and Firefox at 32,767 px a side, Safari at less), so a
+ * still image of a long comparison shrinks its frames to fit.
+ */
+export const MAX_PAINT_SIDE = 16_384;
+export const MAX_PAINT_AREA = 64_000_000;
+/** Frames in the still image are not shrunk below this height, in px. */
+const MIN_FRAME_HEIGHT = 40;
+
+/** Round intervals to suggest, in ms. Past these, whole seconds. */
+const SUGGESTED_INTERVALS_MS = [10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000, 10_000];
+
 interface StillGeometry extends PaintSize {
   cellWidth: number;
   frameHeight: number;
@@ -42,23 +56,77 @@ function stillGeometry(
   images: readonly (readonly PaintImage[])[],
   options: ComparisonPaintOptions,
 ): StillGeometry {
-  const frameHeight = options.frameHeight ?? 160;
-  const cellWidth = Math.round(frameHeight * widestAspect(images.flat()));
-  const titleHeight = options.title ? TITLE_HEIGHT : 0;
-  const rowHeight = HEADING_HEIGHT + frameHeight;
+  const aspect = widestAspect(images.flat());
   const columns = Math.max(1, layout.columns);
   const rows = Math.max(1, layout.rows.length);
-  return {
-    cellWidth,
-    frameHeight,
-    titleHeight,
-    rowHeight,
-    width: Math.max(MIN_WIDTH, PADDING * 2 + columns * cellWidth + (columns - 1) * CELL_GAP),
-    height: PADDING * 2 + titleHeight + rows * rowHeight + (rows - 1) * ROW_GAP + AXIS_HEIGHT,
+  const titleHeight = options.title ? TITLE_HEIGHT : 0;
+  // The headings and the title must fit too, not only the frames.
+  const textWidth = Math.max(
+    options.title ? estimateLabelWidth(options.title, 20) : 0,
+    ...layout.rows.map(
+      (row) => estimateLabelWidth(row.label, 16) + estimateLabelWidth(row.value, 16),
+    ),
+  );
+  const geometryAt = (frameHeight: number): StillGeometry => {
+    const cellWidth = Math.max(1, Math.round(frameHeight * aspect));
+    const rowHeight = HEADING_HEIGHT + frameHeight;
+    return {
+      cellWidth,
+      frameHeight,
+      titleHeight,
+      rowHeight,
+      width: Math.ceil(
+        Math.max(
+          MIN_WIDTH,
+          PADDING * 2 + textWidth,
+          PADDING * 2 + columns * cellWidth + (columns - 1) * CELL_GAP,
+        ),
+      ),
+      height: PADDING * 2 + titleHeight + rows * rowHeight + (rows - 1) * ROW_GAP + AXIS_HEIGHT,
+    };
   };
+
+  let geometry = geometryAt(options.frameHeight ?? 160);
+  if (fits(geometry)) return geometry;
+
+  // Too big for a canvas: shrink the frames to fit, down to a floor.
+  const scale = Math.min(
+    MAX_PAINT_SIDE / geometry.width,
+    MAX_PAINT_SIDE / geometry.height,
+    Math.sqrt(MAX_PAINT_AREA / (geometry.width * geometry.height)),
+  );
+  let frameHeight = Math.floor(geometry.frameHeight * scale);
+  while (frameHeight >= MIN_FRAME_HEIGHT) {
+    geometry = geometryAt(frameHeight);
+    if (fits(geometry)) return geometry;
+    frameHeight--;
+  }
+  const smallest = geometryAt(MIN_FRAME_HEIGHT);
+  const maxColumns = Math.max(
+    2,
+    Math.floor((MAX_PAINT_SIDE - PADDING * 2 + CELL_GAP) / (smallest.cellWidth + CELL_GAP)),
+  );
+  const needed = (layout.intervalMs * (columns - 1)) / (maxColumns - 1);
+  const suggestion =
+    SUGGESTED_INTERVALS_MS.find((ms) => ms >= needed) ?? Math.ceil(needed / 1000) * 1000;
+  throw new Error(
+    `The comparison has ${columns} columns, too many for one image. Use an interval of ${suggestion} ms or more.`,
+  );
 }
 
-/** The canvas size `paintComparison` needs. */
+function fits(size: PaintSize): boolean {
+  return (
+    size.width <= MAX_PAINT_SIDE &&
+    size.height <= MAX_PAINT_SIDE &&
+    size.width * size.height <= MAX_PAINT_AREA
+  );
+}
+
+/**
+ * The canvas size `paintComparison` needs. A long comparison gets smaller
+ * frames so the canvas stays within `MAX_PAINT_SIDE` and `MAX_PAINT_AREA`; one
+ * too long even then throws, suggesting an interval that fits.
+ */
 export function measureComparison(
   layout: ComparisonLayout,
   images: readonly (readonly PaintImage[])[],
@@ -168,14 +236,30 @@ function gifGeometry(
   options: ComparisonPaintOptions,
 ): GifGeometry {
   const imageHeight = (options.frameHeight ?? 160) * 2;
-  const panelWidth = Math.round(imageHeight * widestAspect(images.flat()));
+  // A panel is as wide as its image, or its heading or value if wider, so
+  // the text does not run into the next panel.
+  const panelWidth = Math.ceil(
+    Math.max(
+      imageHeight * widestAspect(images.flat()),
+      ...layout.rows.map((row) =>
+        Math.max(estimateLabelWidth(row.label, 22), estimateLabelWidth(row.value, 20)),
+      ),
+    ),
+  );
   const panels = Math.max(1, layout.rows.length);
   const titleHeight = options.title ? TITLE_HEIGHT + 8 : 0;
+  const titleWidth = options.title ? estimateLabelWidth(options.title, 26) : 0;
   return {
     panelWidth,
     imageHeight,
     titleHeight,
-    width: Math.max(MIN_WIDTH, PADDING * 2 + panels * panelWidth + (panels - 1) * GIF_PANEL_GAP),
+    width: Math.ceil(
+      Math.max(
+        MIN_WIDTH,
+        PADDING * 2 + titleWidth,
+        PADDING * 2 + panels * panelWidth + (panels - 1) * GIF_PANEL_GAP,
+      ),
+    ),
     height: PADDING * 2 + titleHeight + GIF_HEADING + imageHeight + GIF_VALUE + GIF_CLOCK,
   };
 }

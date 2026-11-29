@@ -3,6 +3,8 @@ import { layoutComparison } from "../comparison";
 import { NO_MOMENTS } from "../moments";
 import type { PaintContext, PaintImage } from "./canvas";
 import {
+  MAX_PAINT_AREA,
+  MAX_PAINT_SIDE,
   measureComparison,
   measureComparisonFrame,
   paintComparison,
@@ -62,6 +64,42 @@ describe("paintComparison", () => {
     );
   });
 
+  it("shrinks the frames of a long comparison to fit a canvas", () => {
+    // 201 portrait columns at 160 px tall would be about 18,900 px wide.
+    const long = layoutComparison(
+      [{ label: "Long", trace: { screenshots: shots(0, 20_000), moments: NO_MOMENTS } }],
+      { intervalMs: 100 },
+    );
+    const portrait = long.rows.map((row) => row.frames.map(() => image("x")));
+
+    const size = measureComparison(long, portrait);
+
+    expect(long.columns).toBe(201);
+    expect(size.width).toBeLessThanOrEqual(MAX_PAINT_SIDE);
+    expect(size.width).toBeGreaterThan(MAX_PAINT_SIDE - 200);
+    expect(size.width * size.height).toBeLessThanOrEqual(MAX_PAINT_AREA);
+  });
+
+  it("suggests an interval when a comparison is too long even with small frames", () => {
+    // 60 s of 16:9 frames at 100 ms: 601 columns; at the 40 px floor about 217 fit.
+    const long = layoutComparison(
+      [{ label: "Long", trace: { screenshots: shots(0, 60_000), moments: NO_MOMENTS } }],
+      { intervalMs: 100 },
+    );
+    const wide = long.rows.map((row) => row.frames.map(() => ({ width: 160, height: 90 })));
+
+    expect(() => measureComparison(long, wide)).toThrow(
+      /601 columns, too many for one image\. Use an interval of 500 ms or more/,
+    );
+  });
+
+  it("is wide enough for a long title", () => {
+    const title = "Listing → detail page, mid-tier phone, 4× CPU, Slow 4G, cold cache";
+    expect(measureComparison(layout, images, { title }).width).toBeGreaterThan(
+      48 + title.length * 12,
+    );
+  });
+
   it("draws the title, each row's heading and value, every frame and the axis", () => {
     const { ctx, texts, drawn } = recorder();
 
@@ -108,10 +146,10 @@ describe("paintComparison", () => {
 });
 
 describe("paintComparisonFrame", () => {
-  it("measures the rows side by side, twice as tall", () => {
-    // Two 180 px panels and a gap need 424 px; a frame is at least 480 px wide.
+  it("measures the rows side by side, twice as tall, wide enough for their text", () => {
+    // Portrait panels are 180 px, but "last frame 800ms" at 20 px needs about 219.
     expect(measureComparisonFrame(layout, images)).toEqual({
-      width: 480,
+      width: 24 * 2 + 2 * 219 + 16,
       height: 24 * 2 + 34 + 320 + 36 + 52,
     });
     const wide = layout.rows.map((row) => row.frames.map(() => ({ width: 160, height: 90 })));

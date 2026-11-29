@@ -19,7 +19,7 @@ import { PbBadge, PbButton, PbDescription, PbIconButton, PbNotice } from "../../
 import { AnchorPickerComponent } from "../anchor-picker/anchor-picker";
 
 /** Interval choices, in ms. A comparison always samples at an interval. */
-const INTERVALS_MS = [50, 100, 200, 250, 500, 1000];
+const INTERVALS_MS = [50, 100, 200, 250, 500, 1000, 2000, 5000];
 
 /**
  * Two to four traces as rows on one clock. Each row starts at its own start
