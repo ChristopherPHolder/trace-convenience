@@ -160,6 +160,18 @@ describe("main", () => {
     expect(readFileSync(out).subarray(0, 6).toString()).toBe("GIF89a");
   });
 
+  it("makes a strip of a trace with one screenshot", async () => {
+    const single = join(dir, "single.json");
+    writeFileSync(single, JSON.stringify(await trace([0], 0)));
+
+    const strip = await run("film-strip", single, "--json", "--out", join(dir, "single.png"));
+    const compare = await run("compare", single, today, "--json");
+
+    expect(strip.code).toBe(0);
+    expect(strip.json()).toMatchObject({ durationMs: 0, frames: [{ timeMs: 0 }] });
+    expect(compare.code).toBe(0);
+  });
+
   it("fails when a trace lacks the start, saying what it has", async () => {
     const { code, stderr } = await run(
       "film-strip",

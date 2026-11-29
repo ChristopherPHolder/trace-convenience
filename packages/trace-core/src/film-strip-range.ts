@@ -66,8 +66,12 @@ export function resolveFilmStripRange(
     start = first;
   }
 
-  let end = resolveEnd(trace, options.end ?? LAST_SCREENSHOT, start);
-  if (end === null || end <= start) {
+  const endAnchor = options.end ?? LAST_SCREENSHOT;
+  let end = resolveEnd(trace, endAnchor, start);
+  // A trace with one screenshot starts and ends on it: a strip of no length,
+  // but a real one. Any other end must come after the start.
+  const emptyButReal = end === start && endAnchor.type === "last-screenshot";
+  if (end === null || (end <= start && !emptyButReal)) {
     unresolved.push("end");
     end = Math.max(start, last);
   }

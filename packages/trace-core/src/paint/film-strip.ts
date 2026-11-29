@@ -122,10 +122,17 @@ function frameLayout(images: readonly PaintImage[], options: FilmStripPaintOptio
   const span = Math.max(1, images.length - 1);
   const xAt = (position: number) => GIF_MARGIN + (position / span) * (width - GIF_MARGIN * 2);
   const lanes = stackLabels(
-    markers.map((marker) => ({
-      x: xAt(marker.position),
-      width: estimateLabelWidth(`${marker.label} · ${marker.time}`, GIF_LABEL_FONT_SIZE),
-    })),
+    markers.map((marker) => {
+      const labelWidth = estimateLabelWidth(
+        `${marker.label} · ${marker.time}`,
+        GIF_LABEL_FONT_SIZE,
+      );
+      // Where drawChip draws the box: shifted left to stay inside the frame.
+      return {
+        x: Math.max(0, Math.min(xAt(marker.position) - 1, width - labelWidth)),
+        width: labelWidth,
+      };
+    }),
   );
   const timelineHeight = markers.length > 0 ? 24 + (Math.max(...lanes) + 1) * GIF_MARKER_ROW : 0;
   return {

@@ -95,6 +95,19 @@ describe("paintFilmStripFrame", () => {
     expect(measureFilmStripFrame(manyImages, { markers: close }).height).toBe(460 + 24 + 2 * 36);
   });
 
+  it("stacks labels by where they are drawn after keeping them inside the frame", () => {
+    // On a 200 px timeline, "B · 150ms" at the right end starts at x 175, clear of
+    // "A · 150ms" at the left, but is drawn shifted left over it.
+    const many = Array.from({ length: 11 }, (_, i) => ({ relativeTime: `${i}` }));
+    const manyImages = many.map(() => ({ width: 100, height: 200 }));
+    const edge = [
+      { ...marker, label: "A", position: 0, lane: 0 },
+      { ...marker, label: "B", position: 10, lane: 0 },
+    ];
+
+    expect(measureFilmStripFrame(manyImages, { markers: edge }).height).toBe(460 + 24 + 2 * 36);
+  });
+
   it("draws one frame, its time and where it is on the timeline", () => {
     const { ctx, calls, texts } = recorder();
 
