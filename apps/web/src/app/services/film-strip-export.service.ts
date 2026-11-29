@@ -272,6 +272,11 @@ function xBetween(centers: readonly number[], position: number): number {
   return centers[index] + (position - index) * (next - centers[index]);
 }
 
+/** Where a label box starting at `x` is drawn, shifted left to stay inside `[0, maxX]`. */
+function clampLabelLeft(x: number, width: number, maxX: number): number {
+  return Math.max(0, Math.min(x - 1, maxX - width));
+}
+
 /** Draws a marker's label in a box that starts at `x` and stays inside the image. */
 function drawMarkerLabel(
   ctx: CanvasRenderingContext2D,
@@ -285,7 +290,7 @@ function drawMarkerLabel(
   const text = `${marker.label} · ${marker.time}`;
   ctx.font = `600 ${fontSize}px sans-serif`;
   const width = ctx.measureText(text).width + fontSize;
-  const left = Math.max(0, Math.min(x - 1, maxWidth - width));
+  const left = clampLabelLeft(x, width, maxWidth);
   ctx.fillStyle = MARKER_COLOR;
   ctx.fillRect(left, top, width, height);
   ctx.fillStyle = MARKER_TEXT_COLOR;
@@ -313,10 +318,14 @@ function timelineLanes(
 ): number[] {
   const xAt = timelineX(frameCount, width);
   return stackLabels(
-    markers.map((marker) => ({
-      x: xAt(marker.position),
-      width: estimateLabelWidth(`${marker.label} · ${marker.time}`, GIF_LABEL_FONT_SIZE),
-    })),
+    markers.map((marker) => {
+      const labelWidth = estimateLabelWidth(
+        `${marker.label} · ${marker.time}`,
+        GIF_LABEL_FONT_SIZE,
+      );
+      // Where the box is drawn: shifted left to stay inside the frame, as drawMarkerLabel does.
+      return { x: clampLabelLeft(xAt(marker.position), labelWidth, width), width: labelWidth };
+    }),
   );
 }
 
