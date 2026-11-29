@@ -96,7 +96,11 @@
     </div>
   </div>
 
-  @if (missing() > 0) {
+  @if (raisedInterval(); as ms) {
+  <pb-notice class="comparison-notice">
+    The rows are too long for {{ intervalMs() }} ms columns, so they use {{ ms }} ms.
+  </pb-notice>
+  } @if (missing() > 0) {
   <pb-notice class="comparison-notice">
     Add {{ missing() === 2 ? "two traces" : "one more trace" }} to compare, up to {{ maxTraces }} in
     all. They stay in your browser.

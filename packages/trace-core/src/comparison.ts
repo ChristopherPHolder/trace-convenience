@@ -1,4 +1,4 @@
-import { selectFilmStripFrames, type FilmStripFrame } from "./film-strip";
+import { MAX_SAMPLED_FRAMES, selectFilmStripFrames, type FilmStripFrame } from "./film-strip";
 import {
   describeAnchor,
   FIRST_SCREENSHOT,
@@ -71,7 +71,14 @@ export interface ComparisonLayout {
   rows: ComparisonRow[];
   /** The longest row's frame count. */
   columns: number;
+  /**
+   * Time between columns, in ms. It is the requested interval unless the
+   * longest row would need more than `MAX_SAMPLED_FRAMES` columns at it; then
+   * it is the shortest round interval at which every row fits.
+   */
   intervalMs: number;
+  /** The interval that was asked for. */
+  requestedIntervalMs: number;
   /** One tick per column; some are labelled. */
   ticks: AxisTick[];
 }
@@ -91,10 +98,17 @@ export function layoutComparison(
   options: ComparisonOptions,
 ): ComparisonLayout {
   if (!(options.intervalMs > 0)) throw new Error("A comparison needs an interval above 0 ms.");
-  const intervalMs = options.intervalMs;
+  const ranges = traces.map(({ trace }) =>
+    resolveFilmStripRange(trace, { start: options.start, end: options.end }),
+  );
+  const longestMs = Math.max(
+    0,
+    ...ranges.map((range) => (range ? (range.end - range.start) / 1000 : 0)),
+  );
+  const intervalMs = fittingInterval(options.intervalMs, longestMs);
 
-  const rows = traces.map(({ label, trace }): Omit<ComparisonRow, "verdict"> => {
-    const range = resolveFilmStripRange(trace, { start: options.start, end: options.end });
+  const rows = traces.map(({ label, trace }, index): Omit<ComparisonRow, "verdict"> => {
+    const range = ranges[index];
     const endMissing = range?.unresolved.includes("end") ?? false;
     const endLabel = shortEndLabel(endMissing ? LAST_SCREENSHOT : options.end);
     if (!range) {
@@ -145,8 +159,26 @@ export function layoutComparison(
     rows: rows.map((row) => ({ ...row, verdict: verdictOf(row) })),
     columns,
     intervalMs,
+    requestedIntervalMs: options.intervalMs,
     ticks: axisTicks(columns, intervalMs),
   };
+}
+
+/** Round intervals to raise a too-short one to, in ms. Past these, whole seconds. */
+const FITTING_STEPS_MS = [10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000, 10_000];
+
+/**
+ * The requested interval, or the shortest round one at which a row of
+ * `longestMs` fits in `MAX_SAMPLED_FRAMES` columns. Sampling caps a strip at
+ * that many frames, and a capped row would stop before its end.
+ */
+function fittingInterval(requestedMs: number, longestMs: number): number {
+  const needed = longestMs / (MAX_SAMPLED_FRAMES - 1);
+  if (requestedMs >= needed) return requestedMs;
+  return (
+    FITTING_STEPS_MS.find((step) => step >= needed && step > requestedMs) ??
+    Math.ceil(needed / 1000) * 1000
+  );
 }
 
 function axisTicks(columns: number, intervalMs: number): AxisTick[] {

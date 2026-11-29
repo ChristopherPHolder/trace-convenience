@@ -63,6 +63,16 @@ describe("TraceComparisonComponent", () => {
     expect(labels).toEqual(["0ms", "100ms", "200ms", "300ms"]);
   });
 
+  it("says when the interval was raised to fit long rows", async () => {
+    await comparison.addFiles([fileOf("long.json", traceWithScreenshotsAt([0, 300_000]))]);
+    comparison.setIntervalMs(50);
+    fixture.detectChanges();
+
+    expect(element.querySelector("pb-notice")?.textContent).toContain(
+      "too long for 50 ms columns, so they use 100 ms",
+    );
+  });
+
   it("renames a row from its heading", () => {
     const input = element.querySelector<HTMLInputElement>(".row-label")!;
     input.value = "Today";

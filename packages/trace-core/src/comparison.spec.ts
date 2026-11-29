@@ -183,6 +183,18 @@ describe("layoutComparison", () => {
     expect(marked.rows[0].markers.map((marker) => marker.position)).toEqual([3.4]);
   });
 
+  it("raises the interval when the longest row would not fit", () => {
+    // 300 s at 50 ms needs 6001 columns; 100 ms needs 3001, which fits.
+    const long = layoutComparison([{ label: "Long", trace: trace(shotsAtMs(0, 300_000)) }], {
+      intervalMs: 50,
+    });
+
+    expect(long.requestedIntervalMs).toBe(50);
+    expect(long.intervalMs).toBe(100);
+    expect(long.columns).toBe(3001);
+    expect(long.rows[0].endColumn).toBe(3000);
+  });
+
   it("needs an interval", () => {
     expect(() => layoutComparison([], { intervalMs: 0 })).toThrow(/interval/);
   });

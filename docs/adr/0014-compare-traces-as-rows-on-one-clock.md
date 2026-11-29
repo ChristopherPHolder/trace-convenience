@@ -11,7 +11,7 @@ Start and end anchors (ADR 0012) and markers (ADR 0013) already say where a stri
 
 ## Decision
 
-- **A shared interval, no free sampling.** Every row is sampled at the same interval, so column `k` is `k × interval` after each row's start, in every row. Without an interval, rows would have frames at unrelated times and could not share columns.
+- **A shared interval, no free sampling.** Every row is sampled at the same interval, so column `k` is `k × interval` after each row's start, in every row. Without an interval, rows would have frames at unrelated times and could not share columns. If the longest row would need more than the 5000-frame sampling cap at the chosen interval, the layout uses the shortest round interval at which it fits, and the page says so, rather than cutting rows short of their end.
 - **Each row starts at its own start event.** The start anchor is shared, but resolved per trace, so `0 ms` is each trace's own tap or navigation. Aligning on anything else, such as when content arrived, is out of scope.
 - **Each row ends at its own end,** and runs to the first column at or after it, as a strip does. Rows are not padded to the longest one, so the faster row is visibly shorter. The layout's column count is the longest row's.
 - **The value per row is its duration,** from its start to its end, named after the end anchor (`content stable 1.70s`, `LCP 968ms`). It is what the comparison is about, and it needs no metric the trace may not have.

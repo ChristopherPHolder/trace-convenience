@@ -67,6 +67,12 @@ export class TraceComparisonComponent {
     }));
   });
 
+  /** Set when the rows were too long for the chosen interval and it was raised. */
+  protected readonly raisedInterval = computed(() => {
+    const layout = this.layout();
+    return layout.intervalMs !== layout.requestedIntervalMs ? layout.intervalMs : null;
+  });
+
   protected readonly missing = computed(() => Math.max(0, 2 - this.traces().length));
 
   constructor() {
