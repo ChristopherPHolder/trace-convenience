@@ -151,6 +151,114 @@
       <div class="setting-item">
         <div class="setting-toggle">
           <div class="setting-text">
+            <span class="setting-label">Markers</span>
+            <span pbDescription>A line at an exact moment, on the page and in exports</span>
+          </div>
+          <button
+            pbSwitch
+            [checked]="showMarkers()"
+            (checkedChange)="onToggleShowMarkers()"
+            aria-label="Toggle marker display"
+          ></button>
+        </div>
+
+        @if (markers().length > 0) {
+        <ul class="marker-list" aria-label="Markers">
+          @for (marker of markers(); track $index) {
+          <li class="marker-row">
+            <span class="marker-name">{{ describeMarker(marker) }}</span>
+            @if (endsOn(marker)) {
+            <span pbDescription>Strip ends here</span>
+            } @else {
+            <button pbButton variant="tertiary" type="button" (click)="onEndOnMarker(marker)">
+              End here
+            </button>
+            }
+            <button
+              pbIconButton
+              type="button"
+              (click)="onRemoveMarker($index)"
+              [attr.aria-label]="'Remove marker ' + describeMarker(marker)"
+            >
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                viewBox="0 0 20 20"
+                fill="currentColor"
+                aria-hidden="true"
+              >
+                <path
+                  fill-rule="evenodd"
+                  d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z"
+                  clip-rule="evenodd"
+                />
+              </svg>
+            </button>
+          </li>
+          }
+        </ul>
+        }
+
+        <div class="setting-detail">
+          <label class="setting-label" for="new-marker-type">Add a marker at</label>
+          <select id="new-marker-type" class="pb-input" (change)="onNewMarkerTypeChange($event)">
+            @for (choice of markerChoices(); track choice.value) {
+            <option [value]="choice.value" [selected]="choice.value === newMarkerType()">
+              {{ choice.label }}
+            </option>
+            }
+          </select>
+
+          @switch (newMarkerType()) { @case ("mark") {
+          <label class="setting-label" for="new-marker-mark">Mark</label>
+          <select id="new-marker-mark" class="pb-input" (change)="onNewMarkerMarkChange($event)">
+            @for (name of markNames(); track name) {
+            <option [value]="name" [selected]="name === newMarkerMark()">{{ name }}</option>
+            }
+          </select>
+          } @case ("layout-shifts") {
+          <label class="setting-label" for="new-marker-score">Shifts that score at least</label>
+          <input
+            id="new-marker-score"
+            type="number"
+            class="pb-input text-tabular"
+            [value]="newMarkerMinScore()"
+            (input)="onNewMarkerMinScoreChange($event)"
+            min="0"
+            step="0.01"
+          />
+          } @case ("time") {
+          <label class="setting-label" for="new-marker-ms">Time after the start (ms)</label>
+          <input
+            id="new-marker-ms"
+            type="number"
+            class="pb-input text-tabular"
+            [value]="newMarkerMs()"
+            (input)="onNewMarkerMsChange($event)"
+            min="0"
+            step="1"
+          />
+          } }
+
+          <label class="setting-label" for="new-marker-label">Label (optional)</label>
+          <input
+            id="new-marker-label"
+            type="text"
+            class="pb-input"
+            placeholder="For example: Content stable"
+            [value]="newMarkerLabel()"
+            (input)="onNewMarkerLabelChange($event)"
+          />
+          <div>
+            <button pbButton variant="ghost" type="button" (click)="onAddMarker()">
+              Add marker
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="setting-item">
+        <div class="setting-toggle">
+          <div class="setting-text">
             <span class="setting-label">Show timestamps</span>
             <span pbDescription>Show timestamps below screenshots</span>
           </div>

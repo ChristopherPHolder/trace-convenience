@@ -25,6 +25,9 @@ FilmStripRange { start, end }                 trace timestamps of the chosen eve
         │  selectFilmStripFrames(screenshots, { window, intervalMs })  trace-core
         ▼
 FilmStripFrame[]                              apps/web  FilmStripService
+        │  layoutFilmStripMarkers(trace, markers, frames, range)       trace-core
+        ▼
+FilmStripMarker[] { position, lane, ... }     placed between the frames
         │
         ├─ rendered as the strip and the preview          FilmStripComponent
         ├─ drawn on a canvas for the PNG and GIF downloads   FilmStripExportService
@@ -150,7 +153,9 @@ apps/web/src/
 
 **Frames.** `FilmStripService` resolves the start and end settings against the loaded trace and applies them, with the interval, to its screenshots. The strip component and the WebMCP tools both go through it, so they always show the same frames.
 
-**Export.** `FilmStripExportService` draws the frames on a canvas and downloads the result. The PNG is one image with the frames side by side. The GIF is encoded with [gifenc](https://github.com/mattdesl/gifenc), which is loaded with a dynamic `import()` so it stays out of the initial bundle.
+**Markers.** `layoutFilmStripMarkers` gives each marker a fractional frame index and a label row. The page, the PNG and the GIF draw from those numbers, so they agree. See [ADR 0013](adr/0013-film-strip-markers-placed-between-frames.md).
+
+**Export.** `FilmStripExportService` draws the frames on a canvas and downloads the result. The PNG is one image with the frames side by side, and markers as lines between them with their labels above. The GIF puts a timeline under each frame, with a tick per marker and a dot for the frame shown. The GIF is encoded with [gifenc](https://github.com/mattdesl/gifenc), which is loaded with a dynamic `import()` so it stays out of the initial bundle.
 
 **Tools.** `TraceToolsComponent` shows one tab per tool and renders only the selected one. The selected tool is a signal in the component; there is no router.
 

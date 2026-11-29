@@ -1,5 +1,13 @@
-import { Component, ChangeDetectionStrategy, inject, computed } from "@angular/core";
-import type { EndAnchor, StartAnchor } from "@trace-convenience/trace-core";
+import { Component, ChangeDetectionStrategy, inject, computed, signal } from "@angular/core";
+import {
+  describeMarkerSource,
+  formatAnchor,
+  markerEndAnchor,
+  type EndAnchor,
+  type MarkerDefinition,
+  type MarkerSource,
+  type StartAnchor,
+} from "@trace-convenience/trace-core";
 import { FilmStripSettingsService } from "../../services/film-strip-settings.service";
 import { FilmStripService } from "../../services/film-strip.service";
 import {
@@ -29,9 +37,21 @@ const END_LABELS: Record<EndAnchor["type"], string> = {
   "last-screenshot": "Last screenshot",
   time: "A time after the start",
   mark: "User timing mark",
+  fcp: "First contentful paint",
   lcp: "Last LCP candidate",
   "last-layout-shift": "Last layout shift",
 };
+
+const MARKER_LABELS: Record<MarkerSource["type"], string> = {
+  mark: "User timing mark",
+  fcp: "First contentful paint (FCP)",
+  lcp: "Last LCP candidate",
+  "layout-shifts": "Layout shifts",
+  time: "A time after the start",
+};
+
+/** Layout shifts below this score are hard to see, so a new shift marker starts here. */
+const DEFAULT_MIN_SHIFT_SCORE = 0.01;
 
 /**
  * The anchor types to offer: the ones the trace has, a time, and the current
@@ -113,6 +133,41 @@ export class FilmStripSettingsDialogComponent {
     choices(this.filmStripService.startAnchors(), "time", this.start().type, START_LABELS),
   );
 
+  protected readonly markers = this.settingsService.markers;
+  protected readonly showMarkers = this.settingsService.showMarkers;
+
+  protected readonly markerChoices = computed(() =>
+    choices(this.filmStripService.markerSources(), "time", "time", MARKER_LABELS),
+  );
+
+  // The marker being added.
+  private readonly chosenMarkerType = signal<MarkerSource["type"] | null>(null);
+  protected readonly newMarkerType = computed(() => {
+    const chosen = this.chosenMarkerType();
+    const available = this.markerChoices();
+    return available.some((choice) => choice.value === chosen) ? chosen! : available[0].value;
+  });
+  private readonly chosenMarkerMark = signal<string | null>(null);
+  protected readonly newMarkerMark = computed(() => {
+    const chosen = this.chosenMarkerMark();
+    return chosen !== null && this.markNames().includes(chosen) ? chosen : this.markNames()[0];
+  });
+  protected readonly newMarkerMinScore = signal(DEFAULT_MIN_SHIFT_SCORE);
+  protected readonly newMarkerMs = signal(1000);
+  protected readonly newMarkerLabel = signal("");
+
+  /** The end anchor the strip has now, as text, to tell which marker it ends on. */
+  private readonly endText = computed(() => formatAnchor(this.end()));
+
+  protected describeMarker(marker: MarkerDefinition): string {
+    const source = describeMarkerSource(marker.source);
+    return marker.label ? `${marker.label} (${source})` : source;
+  }
+
+  protected endsOn(marker: MarkerDefinition): boolean {
+    return formatAnchor(markerEndAnchor(marker.source)) === this.endText();
+  }
+
   protected readonly endChoices = computed(() =>
     choices(this.filmStripService.endAnchors(), "time", this.end().type, END_LABELS),
   );
@@ -180,6 +235,65 @@ export class FilmStripSettingsDialogComponent {
     if (!isNaN(value) && value >= 0) {
       this.settingsService.setStart({ type: "time", ms: value });
     }
+  }
+
+  protected onToggleShowMarkers(): void {
+    this.settingsService.setShowMarkers(!this.showMarkers());
+  }
+
+  protected onNewMarkerTypeChange(event: Event): void {
+    this.chosenMarkerType.set((event.target as HTMLSelectElement).value as MarkerSource["type"]);
+  }
+
+  protected onNewMarkerMarkChange(event: Event): void {
+    this.chosenMarkerMark.set((event.target as HTMLSelectElement).value);
+  }
+
+  protected onNewMarkerMinScoreChange(event: Event): void {
+    const value = parseFloat((event.target as HTMLInputElement).value);
+    if (!isNaN(value) && value >= 0) this.newMarkerMinScore.set(value);
+  }
+
+  protected onNewMarkerMsChange(event: Event): void {
+    const value = parseInt((event.target as HTMLInputElement).value, 10);
+    if (!isNaN(value) && value >= 0) this.newMarkerMs.set(value);
+  }
+
+  protected onNewMarkerLabelChange(event: Event): void {
+    this.newMarkerLabel.set((event.target as HTMLInputElement).value);
+  }
+
+  protected onAddMarker(): void {
+    let source: MarkerSource;
+    switch (this.newMarkerType()) {
+      case "mark":
+        source = { type: "mark", name: this.newMarkerMark() ?? "" };
+        break;
+      case "fcp":
+        source = { type: "fcp" };
+        break;
+      case "lcp":
+        source = { type: "lcp" };
+        break;
+      case "layout-shifts":
+        source = { type: "layout-shifts", minScore: this.newMarkerMinScore() };
+        break;
+      case "time":
+        source = { type: "time", ms: this.newMarkerMs() };
+        break;
+    }
+    const label = this.newMarkerLabel().trim();
+    this.settingsService.addMarker(label ? { source, label } : { source });
+    this.newMarkerLabel.set("");
+  }
+
+  protected onRemoveMarker(index: number): void {
+    this.settingsService.removeMarker(index);
+  }
+
+  /** Ends the strip on a marker: the last frame is the first one at or after it. */
+  protected onEndOnMarker(marker: MarkerDefinition): void {
+    this.settingsService.setEnd(markerEndAnchor(marker.source));
   }
 
   protected onEndTypeChange(event: Event): void {

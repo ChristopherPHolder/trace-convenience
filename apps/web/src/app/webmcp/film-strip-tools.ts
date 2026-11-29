@@ -2,7 +2,9 @@ import { inject, type WebMcpToolDescriptor, type WebMcpToolExecute } from "@angu
 import {
   describeAnchor,
   formatAnchor,
+  formatMarker,
   parseEndAnchor,
+  parseMarker,
   parseStartAnchor,
   resolveFilmStripRange,
   type EndAnchor,
@@ -63,14 +65,19 @@ export interface FilmStripState {
     /** What the strip ends at, for example `lcp` or `1500ms`. */
     end: string;
     showTimestamps: boolean;
+    /** The markers, for example `lcp` or `mark:done=Content stable`. */
+    markers: string[];
+    showMarkers: boolean;
   };
   /**
    * Where the strip starts and ends, in ms from the first screenshot, and which
    * of `start` and `end` the trace lacks. `null` without screenshots.
    */
   range: { startMs: number; endMs: number; unresolved: ("start" | "end")[] } | null;
-  /** The values `start` and `end` can take for this trace, besides a time such as `500ms`. */
-  options: { start: string[]; end: string[] };
+  /** The values `start`, `end` and `markers` can take for this trace, besides a time such as `500ms`. */
+  options: { start: string[]; end: string[]; markers: string[] };
+  /** Where each marker falls, in ms from the start of the strip. Markers outside the frames are left out. */
+  markers: { label: string; timeMs: number }[];
   frames: {
     count: number;
     /** When each frame is shown, in ms from the start of the strip. Capped at the first 200 frames. */
@@ -102,6 +109,8 @@ function readState(): FilmStripState {
       start: formatAnchor(settings.start()),
       end: formatAnchor(settings.end()),
       showTimestamps: settings.exportShowTimestamps(),
+      markers: settings.markers().map(formatMarker),
+      showMarkers: settings.showMarkers(),
     },
     range: range && {
       startMs: Math.round((range.start - firstScreenshot) / 1000),
@@ -111,7 +120,12 @@ function readState(): FilmStripState {
     options: {
       start: filmStrip.startAnchors().map(formatAnchor),
       end: filmStrip.endAnchors().map(formatAnchor),
+      markers: filmStrip.markerSources().map((source) => formatMarker({ source })),
     },
+    markers: filmStrip.markers().map((marker) => ({
+      label: marker.label,
+      timeMs: Math.round(marker.offsetMs),
+    })),
     frames: {
       count: frames.length,
       timesMs: frames
@@ -135,7 +149,14 @@ const getFilmStripState: WebMcpToolDescriptor = {
   execute: () => readState(),
 };
 
-const SETTING_KEYS = ["intervalMs", "start", "end", "showTimestamps"] as const;
+const SETTING_KEYS = [
+  "intervalMs",
+  "start",
+  "end",
+  "showTimestamps",
+  "markers",
+  "showMarkers",
+] as const;
 
 const updateFilmStripSettings: WebMcpToolDescriptor = {
   name: "update_film_strip_settings",
@@ -160,8 +181,21 @@ const updateFilmStripSettings: WebMcpToolDescriptor = {
       end: {
         type: "string",
         description:
-          "What the strip ends at. One of last-screenshot, mark:<name>, lcp, last-layout-shift, " +
-          "or a time after the start such as 1500ms. get_film_strip_state lists the ones this trace has under options.end.",
+          "What the strip ends at. One of last-screenshot, mark:<name>, fcp, lcp, last-layout-shift, " +
+          "last-layout-shift:<min score>, or a time after the start such as 1500ms. " +
+          "get_film_strip_state lists the ones this trace has under options.end.",
+      },
+      markers: {
+        type: "array",
+        items: { type: "string" },
+        description:
+          "Replaces the markers: lines at exact moments, on the page and in exports. Each is fcp, lcp, mark:<name>, " +
+          "layout-shifts, layout-shifts:<min score>, or a time after the start such as 1200ms, optionally followed " +
+          "by =<label>. An empty array removes them all.",
+      },
+      showMarkers: {
+        type: "boolean",
+        description: "Show the markers on the page and in exports.",
       },
       showTimestamps: {
         type: "boolean",
@@ -190,12 +224,16 @@ const updateFilmStripSettings: WebMcpToolDescriptor = {
     const startText = optionalString(args, "start");
     const endText = optionalString(args, "end");
     const showTimestamps = optionalBoolean(args, "showTimestamps");
+    const markerTexts = optionalStrings(args, "markers");
+    const showMarkers = optionalBoolean(args, "showMarkers");
 
     if (
       intervalMs === undefined &&
       startText === undefined &&
       endText === undefined &&
-      showTimestamps === undefined
+      showTimestamps === undefined &&
+      markerTexts === undefined &&
+      showMarkers === undefined
     ) {
       throw new ToolError(`Pass at least one setting: ${SETTING_KEYS.join(", ")}.`);
     }
@@ -222,6 +260,7 @@ const updateFilmStripSettings: WebMcpToolDescriptor = {
     if (startText !== undefined || endText !== undefined) {
       checkResolves(start, end);
     }
+    const markers = markerTexts?.map((text) => parsing(parseMarker, text));
 
     if (intervalMs !== undefined) {
       settings.setUseIntervalFiltering(intervalMs > 0);
@@ -230,6 +269,8 @@ const updateFilmStripSettings: WebMcpToolDescriptor = {
     if (startText !== undefined) settings.setStart(start);
     if (endText !== undefined) settings.setEnd(end);
     if (showTimestamps !== undefined) settings.setExportShowTimestamps(showTimestamps);
+    if (markers !== undefined) settings.setMarkers(markers);
+    if (showMarkers !== undefined) settings.setShowMarkers(showMarkers);
 
     return readState();
   }),
@@ -250,7 +291,8 @@ const exportFilmStrip: WebMcpToolDescriptor = {
   },
   execute: reportingErrors((input) => {
     const exportService = inject(FilmStripExportService);
-    const frames = inject(FilmStripService).frames();
+    const filmStrip = inject(FilmStripService);
+    const frames = filmStrip.frames();
     if (!inject(TraceService).currentFile()) throw new ToolError(NO_TRACE_MESSAGE);
 
     const { format } = toObject(input);
@@ -261,7 +303,7 @@ const exportFilmStrip: WebMcpToolDescriptor = {
       throw new ToolError("The loaded trace has no screenshots, so there is nothing to export.");
     }
 
-    return exportService.download(format, frames).catch((error: unknown) => {
+    return exportService.download(format, frames, filmStrip.markers()).catch((error: unknown) => {
       throw new ToolError(
         `The export failed. ${error instanceof Error ? error.message : String(error)}`,
       );
@@ -300,6 +342,15 @@ function optionalString(args: Record<string, unknown>, key: string): string | un
     throw new ToolError(`${key} must be a string. Got ${JSON.stringify(value)}.`);
   }
   return value;
+}
+
+function optionalStrings(args: Record<string, unknown>, key: string): string[] | undefined {
+  const value = args[key];
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value) || value.some((item) => typeof item !== "string")) {
+    throw new ToolError(`${key} must be an array of strings. Got ${JSON.stringify(value)}.`);
+  }
+  return value as string[];
 }
 
 /** Runs a trace-core parser, turning its error into one the agent sees. */

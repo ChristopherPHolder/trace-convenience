@@ -173,7 +173,7 @@ describe("FilmStripComponent", () => {
 
       await component["onDownload"]();
 
-      expect(download).toHaveBeenCalledWith("gif", component["screenshotsWithMetadata"]());
+      expect(download).toHaveBeenCalledWith("gif", component["screenshotsWithMetadata"](), []);
     });
 
     it("should not export an empty strip", async () => {
@@ -262,6 +262,35 @@ describe("FilmStripComponent", () => {
     it("should display total duration in header", () => {
       const header = fixture.nativeElement.querySelector(".film-strip-header");
       expect(header.textContent).toContain("2.00s");
+    });
+  });
+
+  describe("markers", () => {
+    const markers = () =>
+      Array.from(
+        (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>(".strip-marker"),
+      );
+
+    it("draws a line with its label and time at the marker's place", () => {
+      settingsService.setMarkers([
+        { source: { type: "time", ms: 500 }, label: "Stable" },
+        { source: { type: "time", ms: 9000 } },
+      ]);
+      fixture.detectChanges();
+
+      expect(markers()).toHaveLength(1);
+      expect(markers()[0].textContent).toContain("Stable · 500ms");
+      expect(markers()[0].getAttribute("aria-label")).toBe("Stable at 500ms");
+      // Halfway between the centres of the first two of three frames.
+      expect(parseFloat(markers()[0].style.left)).toBeCloseTo(33.33, 1);
+    });
+
+    it("hides the markers when they are turned off", () => {
+      settingsService.setMarkers([{ source: { type: "time", ms: 500 } }]);
+      settingsService.setShowMarkers(false);
+      fixture.detectChanges();
+
+      expect(markers()).toHaveLength(0);
     });
   });
 

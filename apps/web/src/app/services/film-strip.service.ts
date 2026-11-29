@@ -2,6 +2,8 @@ import { Injectable, computed, inject } from "@angular/core";
 import {
   NO_MOMENTS,
   endAnchorsIn,
+  layoutFilmStripMarkers,
+  markerSourcesIn,
   resolveFilmStripRange,
   screenshotSpanMs,
   selectFilmStripFrames,
@@ -39,6 +41,9 @@ export class FilmStripService {
   /** The end anchors the loaded trace has. Times are left out. */
   readonly endAnchors = computed(() => endAnchorsIn(this.trace()));
 
+  /** The marker sources the loaded trace has. Times are left out. */
+  readonly markerSources = computed(() => markerSourcesIn(this.trace()));
+
   /** Where the strip starts and ends. `null` without screenshots. */
   readonly range = computed(() =>
     resolveFilmStripRange(this.trace(), {
@@ -54,5 +59,17 @@ export class FilmStripService {
       window: this.range() ?? undefined,
       intervalMs: settings.useIntervalFiltering() ? settings.minIntervalMs() : undefined,
     });
+  });
+
+  /** The markers placed between the frames, whether or not they are shown. */
+  readonly markers = computed(() => {
+    const range = this.range();
+    if (!range) return [];
+    return layoutFilmStripMarkers(
+      this.trace(),
+      this.settingsService.markers(),
+      this.frames(),
+      range,
+    );
   });
 }

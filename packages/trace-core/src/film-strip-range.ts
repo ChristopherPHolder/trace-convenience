@@ -17,8 +17,10 @@ export type EndAnchor =
   /** A time after the start, in ms. */
   | { type: "time"; ms: number }
   | { type: "mark"; name: string }
+  | { type: "fcp" }
   | { type: "lcp" }
-  | { type: "last-layout-shift" };
+  /** The last layout shift, or the last one that scores at least `minScore`. */
+  | { type: "last-layout-shift"; minScore?: number };
 
 export const FIRST_SCREENSHOT: StartAnchor = { type: "first-screenshot" };
 export const LAST_SCREENSHOT: EndAnchor = { type: "last-screenshot" };
@@ -116,10 +118,15 @@ export function resolveEnd(
         moments.marks.find((mark) => mark.name === anchor.name && mark.timestamp > start)
           ?.timestamp ?? null
       );
+    case "fcp":
+      return moments.firstContentfulPaint;
     case "lcp":
       return moments.lcpCandidates.at(-1) ?? null;
     case "last-layout-shift":
-      return moments.layoutShifts.at(-1)?.timestamp ?? null;
+      return (
+        moments.layoutShifts.filter((shift) => shift.score >= (anchor.minScore ?? 0)).at(-1)
+          ?.timestamp ?? null
+      );
   }
 }
 
@@ -139,6 +146,7 @@ export function endAnchorsIn(trace: Pick<ParsedTrace, "moments">): EndAnchor[] {
   const { moments } = trace;
   const anchors: EndAnchor[] = [LAST_SCREENSHOT];
   for (const name of markNames(trace)) anchors.push({ type: "mark", name });
+  if (moments.firstContentfulPaint !== null) anchors.push({ type: "fcp" });
   if (moments.lcpCandidates.length > 0) anchors.push({ type: "lcp" });
   if (moments.layoutShifts.length > 0) anchors.push({ type: "last-layout-shift" });
   return anchors;
@@ -155,7 +163,7 @@ const START_KEYWORDS = [
   "soft-navigation-start",
   "first-input",
 ] as const;
-const END_KEYWORDS = ["last-screenshot", "lcp", "last-layout-shift"] as const;
+const END_KEYWORDS = ["last-screenshot", "fcp", "lcp", "last-layout-shift"] as const;
 
 /**
  * Reads a start anchor written as text: `first-screenshot`,
@@ -175,8 +183,9 @@ export function parseStartAnchor(text: string): StartAnchor {
 }
 
 /**
- * Reads an end anchor written as text: `last-screenshot`, `lcp`,
- * `last-layout-shift`, `mark:<name>`, or `<n>ms` after the start. Throws on
+ * Reads an end anchor written as text: `last-screenshot`, `fcp`, `lcp`,
+ * `last-layout-shift`, `last-layout-shift:<min score>`, `mark:<name>`, or
+ * `<n>ms` after the start. Throws on
  * anything else.
  */
 export function parseEndAnchor(text: string): EndAnchor {
@@ -184,11 +193,28 @@ export function parseEndAnchor(text: string): EndAnchor {
   if ((END_KEYWORDS as readonly string[]).includes(value)) {
     return { type: value as (typeof END_KEYWORDS)[number] };
   }
+  if (value.startsWith("last-layout-shift:")) {
+    return {
+      type: "last-layout-shift",
+      minScore: parseScore(value.slice("last-layout-shift:".length)),
+    };
+  }
   const shared = parseShared(value);
   if (shared) return shared;
   throw new Error(
-    `Unknown end "${text}". Use ${END_KEYWORDS.join(", ")}, mark:<name> or a time such as 3000ms.`,
+    `Unknown end "${text}". Use ${END_KEYWORDS.join(", ")}, last-layout-shift:<min score>, mark:<name> or a time such as 3000ms.`,
   );
+}
+
+/** Reads a layout shift score such as `0.05`. */
+export function parseScore(text: string): number {
+  const score = Number(text);
+  if (text.trim() === "" || !Number.isFinite(score) || score < 0) {
+    throw new Error(
+      `A layout shift score must be a number of 0 or more, such as 0.05. Got "${text}".`,
+    );
+  }
+  return score;
 }
 
 function parseShared(
@@ -213,6 +239,8 @@ export function formatAnchor(anchor: StartAnchor | EndAnchor): string {
       return `mark:${anchor.name}`;
     case "time":
       return `${anchor.ms}ms`;
+    case "last-layout-shift":
+      return anchor.minScore ? `last-layout-shift:${anchor.minScore}` : anchor.type;
     default:
       return anchor.type;
   }
@@ -233,10 +261,14 @@ export function describeAnchor(anchor: StartAnchor | EndAnchor): string {
       return "first click or tap";
     case "mark":
       return `mark “${anchor.name}”`;
+    case "fcp":
+      return "first contentful paint";
     case "lcp":
       return "last LCP candidate";
     case "last-layout-shift":
-      return "last layout shift";
+      return anchor.minScore
+        ? `last layout shift of ${anchor.minScore} or more`
+        : "last layout shift";
     case "time":
       return `${anchor.ms} ms`;
   }

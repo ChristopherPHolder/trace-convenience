@@ -38,6 +38,7 @@ describe("parseTrace moments", () => {
       softNavigationStarts: [],
       firstInput: null,
       marks: [],
+      firstContentfulPaint: null,
       lcpCandidates: [],
       layoutShifts: [],
     });
@@ -139,6 +140,16 @@ describe("parseTrace moments", () => {
 
       expect(moments.marks).toEqual([{ name: "hero", timestamp: 2_500_100 }]);
     });
+  });
+
+  it("keeps the main frame's first contentful paint", () => {
+    const moments = momentsOf(
+      navigationStart(10),
+      { name: "firstContentfulPaint", ts: 150, args: { frame: IFRAME } },
+      { name: "firstContentfulPaint", ts: 300, args: { frame: MAIN } },
+    );
+
+    expect(moments.firstContentfulPaint).toBe(300);
   });
 
   it("keeps the main frame's LCP candidates", () => {

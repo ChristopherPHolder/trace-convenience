@@ -67,7 +67,18 @@ describe("resolveFilmStripRange", () => {
 
   it.each([
     [{ type: "time", ms: 400 } as const, {}, 650],
+    [{ type: "fcp" } as const, { firstContentfulPaint: at(600) }, 600],
     [{ type: "lcp" } as const, { lcpCandidates: [at(700), at(1200)] }, 1200],
+    [
+      { type: "last-layout-shift", minScore: 0.05 } as const,
+      {
+        layoutShifts: [
+          { timestamp: at(800), score: 0.1, hadRecentInput: false },
+          { timestamp: at(1500), score: 0.01, hadRecentInput: true },
+        ],
+      },
+      800,
+    ],
     [
       { type: "last-layout-shift" } as const,
       {
@@ -135,6 +146,7 @@ describe("startAnchorsIn and endAnchorsIn", () => {
         { name: "done", timestamp: at(900) },
         { name: "tap", timestamp: at(1000) },
       ],
+      firstContentfulPaint: at(400),
       lcpCandidates: [at(700)],
       layoutShifts: [{ timestamp: at(800), score: 0.1, hadRecentInput: false }],
     });
@@ -151,6 +163,7 @@ describe("startAnchorsIn and endAnchorsIn", () => {
       "last-screenshot",
       "mark:tap",
       "mark:done",
+      "fcp",
       "lcp",
       "last-layout-shift",
     ]);
@@ -170,12 +183,17 @@ describe("anchors as text", () => {
     expect(formatAnchor(parseStartAnchor(text))).toBe(text);
   });
 
-  it.each(["last-screenshot", "lcp", "last-layout-shift", "mark:content-stable", "3000ms"])(
-    "reads and writes the end %s",
-    (text) => {
-      expect(formatAnchor(parseEndAnchor(text))).toBe(text);
-    },
-  );
+  it.each([
+    "last-screenshot",
+    "fcp",
+    "lcp",
+    "last-layout-shift",
+    "last-layout-shift:0.05",
+    "mark:content-stable",
+    "3000ms",
+  ])("reads and writes the end %s", (text) => {
+    expect(formatAnchor(parseEndAnchor(text))).toBe(text);
+  });
 
   it("rejects a time too large to be a number", () => {
     expect(() => parseEndAnchor(`${"9".repeat(309)}ms`)).toThrow(/too large/);
@@ -192,6 +210,13 @@ describe("anchors as text", () => {
   it.each(["first-input", "navigation-start", "soon"])("rejects the end %j", (text) => {
     expect(() => parseEndAnchor(text)).toThrow(/Unknown end/);
   });
+
+  it.each(["last-layout-shift:", "last-layout-shift:big", "last-layout-shift:-1"])(
+    "rejects the score in %j",
+    (text) => {
+      expect(() => parseEndAnchor(text)).toThrow(/layout shift score/);
+    },
+  );
 
   it("describes anchors for people", () => {
     expect(describeAnchor({ type: "first-input" })).toBe("first click or tap");

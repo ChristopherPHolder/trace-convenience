@@ -1,5 +1,10 @@
 import { Component, ChangeDetectionStrategy, signal, computed, inject } from "@angular/core";
-import { describeAnchor, formatTimestamp, toDataUri } from "@trace-convenience/trace-core";
+import {
+  describeAnchor,
+  formatTimestamp,
+  toDataUri,
+  type FilmStripMarker,
+} from "@trace-convenience/trace-core";
 import { FilmStripExportService } from "../../services/film-strip-export.service";
 import { FilmStripSettingsService } from "../../services/film-strip-settings.service";
 import { FilmStripService } from "../../services/film-strip.service";
@@ -84,6 +89,24 @@ export class FilmStripComponent {
   });
 
   protected readonly displayedCount = computed(() => this.screenshotsWithMetadata().length);
+
+  /** The markers to draw over the strip; empty when they are turned off. */
+  protected readonly markers = computed(() =>
+    this.settingsService.showMarkers() ? this.filmStripService.markers() : [],
+  );
+
+  /** Rows of marker labels above the frames. */
+  protected readonly markerLanes = computed(() =>
+    this.markers().reduce((lanes, marker) => Math.max(lanes, marker.lane + 1), 0),
+  );
+
+  /**
+   * Where a marker sits across the track, in percent. The frames of one trace
+   * share a size, so frame `i`'s centre is at (i + 0.5) / count.
+   */
+  protected markerLeft(marker: FilmStripMarker): number {
+    return ((marker.position + 0.5) / this.displayedCount()) * 100;
+  }
 
   protected readonly totalCount = computed(() => this.filmStripService.screenshots().length);
 
@@ -170,7 +193,7 @@ export class FilmStripComponent {
 
     const format = this.selectedFormat();
     try {
-      await this.exportService.download(format, frames);
+      await this.exportService.download(format, frames, this.filmStripService.markers());
     } catch (error) {
       console.error(`Failed to download the film strip as ${format}:`, error);
       if (format === "gif") {
