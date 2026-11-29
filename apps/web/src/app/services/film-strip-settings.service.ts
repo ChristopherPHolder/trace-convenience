@@ -3,6 +3,7 @@ import {
   FIRST_SCREENSHOT,
   LAST_SCREENSHOT,
   type EndAnchor,
+  type MarkerDefinition,
   type StartAnchor,
 } from "@trace-convenience/trace-core";
 
@@ -14,6 +15,8 @@ export interface FilmStripSettings {
   minIntervalMs: number;
   start: StartAnchor;
   end: EndAnchor;
+  markers: MarkerDefinition[];
+  showMarkers: boolean;
 }
 
 @Injectable({
@@ -28,6 +31,8 @@ export class FilmStripSettingsService {
   private readonly _minIntervalMs = signal<number>(100);
   private readonly _start = signal<StartAnchor>(FIRST_SCREENSHOT);
   private readonly _end = signal<EndAnchor>(LAST_SCREENSHOT);
+  private readonly _markers = signal<MarkerDefinition[]>([]);
+  private readonly _showMarkers = signal<boolean>(true);
   private readonly _isOpen = signal<boolean>(false);
 
   // Public readonly signals
@@ -40,6 +45,10 @@ export class FilmStripSettingsService {
   readonly start = this._start.asReadonly();
   /** What the strip ends at. */
   readonly end = this._end.asReadonly();
+  /** The moments to mark on the strip. */
+  readonly markers = this._markers.asReadonly();
+  /** Whether the markers show, on the page and in exports. */
+  readonly showMarkers = this._showMarkers.asReadonly();
   readonly isOpen = this._isOpen.asReadonly();
 
   // Methods to update settings
@@ -71,6 +80,22 @@ export class FilmStripSettingsService {
     this._end.set(value);
   }
 
+  setMarkers(value: MarkerDefinition[]): void {
+    this._markers.set(value);
+  }
+
+  addMarker(value: MarkerDefinition): void {
+    this._markers.update((markers) => [...markers, value]);
+  }
+
+  removeMarker(index: number): void {
+    this._markers.update((markers) => markers.filter((_, i) => i !== index));
+  }
+
+  setShowMarkers(value: boolean): void {
+    this._showMarkers.set(value);
+  }
+
   // Methods to control dialog visibility
   open(): void {
     this._isOpen.set(true);
@@ -94,6 +119,8 @@ export class FilmStripSettingsService {
       minIntervalMs: this._minIntervalMs(),
       start: this._start(),
       end: this._end(),
+      markers: this._markers(),
+      showMarkers: this._showMarkers(),
     };
   }
 }

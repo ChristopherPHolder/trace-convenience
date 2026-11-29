@@ -148,8 +148,41 @@ pb-badge .icon {
 }
 
 .film-strip-track {
+  --marker-row: 1.5rem;
+  position: relative;
   display: flex;
-  min-width: min-content;
+  // As wide as the frames, so markers can be placed in percent of it.
+  width: max-content;
+
+  &.has-markers {
+    padding-top: calc(var(--marker-lanes) * var(--marker-row));
+  }
+}
+
+// A moment on the strip: a line at its exact time, with its label on top.
+.strip-marker {
+  position: absolute;
+  top: calc(var(--lane) * var(--marker-row));
+  bottom: 0;
+  z-index: 2;
+  width: 0;
+  border-left: 2px solid var(--btn-primary-bg);
+  pointer-events: none;
+}
+
+.strip-marker-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 0 var(--space-1-5);
+  border-radius: var(--radius-sm);
+  // White text needs the 600 shade for 4.5:1, as on primary buttons.
+  background: var(--btn-primary-bg);
+  color: #ffffff;
+  font-size: 0.6875rem;
+  line-height: 1.25rem;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .film-frame {

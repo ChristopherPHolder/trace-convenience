@@ -36,6 +36,14 @@ With fixed intervals off, the strip shows every screenshot at the time Chrome ca
 
 **Start at** and **End at** list only the events the trace contains. The strip keeps one frame of context past each end: the first frame shows the screen at the moment of the start, and the last one shows it once the end has passed. If a trace does not have the chosen event, for example after loading another trace, the strip falls back to the first or last screenshot and says so above the frames.
 
+### Markers
+
+A marker is a vertical line at an exact time, labelled with a name and the time from the start of the strip. Frames are samples, so a moment usually falls between two of them; the line sits between those frames, as far along as the time is.
+
+Add one under **Markers** in the settings: pick what it marks, and give it a label if the default (`FCP`, `LCP`, the mark's name, `Shift 0.12`) does not say enough. A mark set several times, and layout shifts, get a line for each time. **End here** ends the strip on the marker, so its last frame is the first one at or after that moment. The switch hides the markers without removing them.
+
+The PNG draws the markers as lines between the frames with their labels above. The GIF shows a timeline under each frame, with a tick per marker and a dot for the frame on screen.
+
 To start at a tap in your own recording, set a mark when it happens, for example `performance.mark("tap")` in the click handler, and pick it under **Start at**. A mark the page sets once its content is in place makes a good end.
 
 ## Preview

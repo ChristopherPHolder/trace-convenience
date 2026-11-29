@@ -1,5 +1,9 @@
 import { Injectable, inject } from "@angular/core";
-import { toDataUri, type FilmStripFrame } from "@trace-convenience/trace-core";
+import {
+  toDataUri,
+  type FilmStripFrame,
+  type FilmStripMarker,
+} from "@trace-convenience/trace-core";
 import { downloadBlob } from "./download";
 import { FilmStripSettingsService } from "./film-strip-settings.service";
 
@@ -18,6 +22,10 @@ export interface FilmStripExport {
 /** Delay between the frames of the GIF, in ms. */
 const GIF_FRAME_DELAY_MS = 500;
 
+/** Markers use the primary button colour (`--color-primary-600`), which white text reads on. */
+const MARKER_COLOR = "#7839ee";
+const MARKER_TEXT_COLOR = "#ffffff";
+
 /**
  * Draws film strip frames on a canvas and downloads the result. The PNG is one
  * image with the frames side by side; the GIF shows them one after another.
@@ -28,18 +36,26 @@ const GIF_FRAME_DELAY_MS = 500;
 export class FilmStripExportService {
   private readonly settingsService = inject(FilmStripSettingsService);
 
-  /** Downloads `frames` in the given format. Rejects when the image cannot be made. */
+  /**
+   * Downloads `frames` in the given format, with `markers` when the settings
+   * show them. Rejects when the image cannot be made.
+   */
   download(
     format: FilmStripExportFormat,
     frames: readonly FilmStripFrame[],
+    markers: readonly FilmStripMarker[] = [],
   ): Promise<FilmStripExport> {
     if (frames.length === 0) {
       return Promise.reject(new Error("There are no frames to export."));
     }
-    return format === "gif" ? this.downloadGif(frames) : this.downloadPng(frames);
+    const shown = this.settingsService.showMarkers() ? markers : [];
+    return format === "gif" ? this.downloadGif(frames, shown) : this.downloadPng(frames, shown);
   }
 
-  private async downloadPng(frames: readonly FilmStripFrame[]): Promise<FilmStripExport> {
+  private async downloadPng(
+    frames: readonly FilmStripFrame[],
+    markers: readonly FilmStripMarker[],
+  ): Promise<FilmStripExport> {
     // Create a canvas to composite all screenshots
     const canvas = document.createElement("canvas");
     const ctx = canvas.getContext("2d");
@@ -50,6 +66,8 @@ export class FilmStripExportService {
     const showTimestamps = settings.exportShowTimestamps;
     const textHeight = showTimestamps ? 30 : 0;
     const maxImageHeight = settings.exportImageHeight;
+    const markerRow = 20;
+    const markerHeight = laneCount(markers) * markerRow;
 
     const images = await loadImages(frames);
 
@@ -62,13 +80,15 @@ export class FilmStripExportService {
     }
 
     canvas.width = totalWidth + padding;
-    canvas.height = maxImageHeight + textHeight + padding * 2;
+    canvas.height = markerHeight + maxImageHeight + textHeight + padding * 2;
 
     // Fill background
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
     // Draw each screenshot with its timestamp
+    const imageTop = padding + markerHeight;
+    const centers: number[] = [];
     let xOffset = padding;
     for (let i = 0; i < images.length; i++) {
       const img = images[i];
@@ -77,17 +97,28 @@ export class FilmStripExportService {
       const scaledWidth = maxImageHeight * aspectRatio;
 
       // Draw image
-      ctx.drawImage(img, xOffset, padding, scaledWidth, maxImageHeight);
+      ctx.drawImage(img, xOffset, imageTop, scaledWidth, maxImageHeight);
+      centers.push(xOffset + scaledWidth / 2);
 
       // Draw timestamp below if enabled
       if (showTimestamps) {
         ctx.fillStyle = "#1f2937";
         ctx.font = "14px sans-serif";
         ctx.textAlign = "center";
-        ctx.fillText(frame.relativeTime, xOffset + scaledWidth / 2, maxImageHeight + padding + 20);
+        ctx.fillText(frame.relativeTime, xOffset + scaledWidth / 2, imageTop + maxImageHeight + 20);
       }
 
       xOffset += scaledWidth + padding;
+    }
+
+    // Each marker is a line at its exact time between the frames' centres,
+    // with its label in its row above the frames.
+    for (const marker of markers) {
+      const x = xBetween(centers, marker.position);
+      const top = padding + marker.lane * markerRow;
+      ctx.fillStyle = MARKER_COLOR;
+      ctx.fillRect(x - 1, top, 2, imageTop + maxImageHeight - top);
+      drawMarkerLabel(ctx, marker, x, top, markerRow - 2, 12, canvas.width);
     }
 
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
@@ -102,7 +133,10 @@ export class FilmStripExportService {
     };
   }
 
-  private async downloadGif(frames: readonly FilmStripFrame[]): Promise<FilmStripExport> {
+  private async downloadGif(
+    frames: readonly FilmStripFrame[],
+    markers: readonly FilmStripMarker[],
+  ): Promise<FilmStripExport> {
     // gifenc is only needed here, so it stays out of the initial bundle.
     const { GIFEncoder, quantize, applyPalette } = await import("gifenc");
 
@@ -118,7 +152,9 @@ export class FilmStripExportService {
     const aspectRatio = firstImg.width / firstImg.height;
     const scaledWidth = Math.round(maxImageHeight * aspectRatio);
     const textHeight = showTimestamps ? 60 : 0;
-    const canvasHeight = maxImageHeight + textHeight;
+    // A timeline under the frames, with a tick per marker and the current frame.
+    const timelineHeight = markers.length > 0 ? 24 + laneCount(markers) * 36 : 0;
+    const canvasHeight = maxImageHeight + textHeight + timelineHeight;
 
     // Create GIF encoder
     const gif = GIFEncoder();
@@ -159,6 +195,14 @@ export class FilmStripExportService {
         ctx.font = "bold 24px sans-serif";
         ctx.textAlign = "center";
         ctx.fillText(frame.relativeTime, scaledWidth / 2, maxImageHeight + 40);
+      }
+
+      if (markers.length > 0) {
+        drawGifTimeline(ctx, markers, i, frames.length, {
+          top: maxImageHeight + textHeight,
+          width: scaledWidth,
+          height: timelineHeight,
+        });
       }
 
       // Store canvas and collect image data
@@ -208,6 +252,74 @@ export class FilmStripExportService {
       height: canvasHeight,
     };
   }
+}
+
+/** Rows of marker labels. */
+function laneCount(markers: readonly FilmStripMarker[]): number {
+  return markers.reduce((lanes, marker) => Math.max(lanes, marker.lane + 1), 0);
+}
+
+/** The x at a fractional frame index, between the centres of the frames around it. */
+function xBetween(centers: readonly number[], position: number): number {
+  const index = Math.min(Math.floor(position), centers.length - 1);
+  const next = centers[Math.min(index + 1, centers.length - 1)];
+  return centers[index] + (position - index) * (next - centers[index]);
+}
+
+/** Draws a marker's label in a box that starts at `x` and stays inside the image. */
+function drawMarkerLabel(
+  ctx: CanvasRenderingContext2D,
+  marker: FilmStripMarker,
+  x: number,
+  top: number,
+  height: number,
+  fontSize: number,
+  maxWidth: number,
+): void {
+  const text = `${marker.label} · ${marker.time}`;
+  ctx.font = `600 ${fontSize}px sans-serif`;
+  const width = ctx.measureText(text).width + fontSize;
+  const left = Math.max(0, Math.min(x - 1, maxWidth - width));
+  ctx.fillStyle = MARKER_COLOR;
+  ctx.fillRect(left, top, width, height);
+  ctx.fillStyle = MARKER_TEXT_COLOR;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, left + fontSize / 2, top + height / 2);
+  ctx.textBaseline = "alphabetic";
+}
+
+/**
+ * Draws the GIF's timeline: a track across the frame, a tick and label per
+ * marker, and a dot where the current frame is.
+ */
+function drawGifTimeline(
+  ctx: CanvasRenderingContext2D,
+  markers: readonly FilmStripMarker[],
+  frameIndex: number,
+  frameCount: number,
+  box: { top: number; width: number; height: number },
+): void {
+  const margin = 24;
+  const span = Math.max(1, frameCount - 1);
+  const xAt = (position: number) => margin + (position / span) * (box.width - margin * 2);
+  const trackY = box.top + box.height - 16;
+
+  ctx.fillStyle = "#e5e7eb";
+  ctx.fillRect(margin, trackY - 2, box.width - margin * 2, 4);
+
+  for (const marker of markers) {
+    const x = xAt(marker.position);
+    const top = box.top + 6 + marker.lane * 36;
+    ctx.fillStyle = MARKER_COLOR;
+    ctx.fillRect(x - 2, top, 4, trackY + 6 - top);
+    drawMarkerLabel(ctx, marker, x, top, 30, 20, box.width);
+  }
+
+  ctx.fillStyle = "#1f2937";
+  ctx.beginPath();
+  ctx.arc(xAt(frameIndex), trackY, 8, 0, Math.PI * 2);
+  ctx.fill();
 }
 
 function loadImages(frames: readonly FilmStripFrame[]): Promise<HTMLImageElement[]> {

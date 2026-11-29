@@ -71,9 +71,12 @@ describe("filmStripTools", () => {
           start: "first-screenshot",
           end: "last-screenshot",
           showTimestamps: true,
+          markers: [],
+          showMarkers: true,
         },
         range: { startMs: 0, endMs: 400, unresolved: [] },
-        options: { start: ["first-screenshot"], end: ["last-screenshot"] },
+        options: { start: ["first-screenshot"], end: ["last-screenshot"], markers: [] },
+        markers: [],
         frames: { count: 5, timesMs: [0, 100, 200, 300, 400], timesTruncated: false },
       });
     });
@@ -148,6 +151,7 @@ describe("filmStripTools", () => {
       expect(state.options).toEqual({
         start: ["first-screenshot", "navigation-start", "mark:done"],
         end: ["last-screenshot", "mark:done"],
+        markers: ["mark:done"],
       });
       // Counted from the navigation start, up to the first step past the mark.
       expect(state.frames.timesMs).toEqual([0, 100, 200, 300]);
@@ -174,6 +178,31 @@ describe("filmStripTools", () => {
       expect(state.settings).toMatchObject({ start: "100ms", end: "200ms" });
     });
 
+    it("replaces the markers and reports where they fall", () => {
+      loadTrace([0, 100, 200, 300, 400], [markAt("done", 250)]);
+      call("update_film_strip_settings", { markers: ["50ms"] });
+
+      const state = call("update_film_strip_settings", {
+        markers: ["mark:done=Content stable", "1000ms"],
+      }) as FilmStripState;
+
+      expect(settings.markers()).toEqual([
+        { source: { type: "mark", name: "done" }, label: "Content stable" },
+        { source: { type: "time", ms: 1000 } },
+      ]);
+      expect(state.settings.markers).toEqual(["mark:done=Content stable", "1000ms"]);
+      // 1000ms is past the last frame, so it is not on the strip.
+      expect(state.markers).toEqual([{ label: "Content stable", timeMs: 250 }]);
+    });
+
+    it("hides the markers", () => {
+      loadTrace();
+
+      call("update_film_strip_settings", { showMarkers: false });
+
+      expect(settings.showMarkers()).toBe(false);
+    });
+
     it("toggles the timestamps", () => {
       loadTrace();
 
@@ -191,6 +220,8 @@ describe("filmStripTools", () => {
       [{ intervalMs: 12.5 }, /intervalMs must be a whole number/],
       [{ showTimestamps: "yes" }, /showTimestamps must be true or false/],
       [{ start: 5 }, /start must be a string/],
+      [{ markers: "lcp" }, /markers must be an array of strings/],
+      [{ markers: ["cls"] }, /Unknown marker "cls"/],
       [{ start: "lcp" }, /Unknown start "lcp"/],
       [{ end: "soon" }, /Unknown end "soon"/],
       [{ start: "401ms" }, /from 0ms to 400ms/],
@@ -236,7 +267,8 @@ describe("filmStripTools", () => {
 
       await expect(call("export_film_strip", { format: "png" })).resolves.toEqual(exported);
 
-      expect(download).toHaveBeenCalledWith("png", TestBed.inject(FilmStripService).frames());
+      const filmStrip = TestBed.inject(FilmStripService);
+      expect(download).toHaveBeenCalledWith("png", filmStrip.frames(), filmStrip.markers());
     });
 
     it("fails when no trace is loaded", () => {

@@ -27,6 +27,8 @@ export interface TraceMoments {
   firstInput: number | null;
   /** The page's user timing marks, without the browser's navigation timing marks. */
   marks: UserTimingMark[];
+  /** The main frame's first contentful paint, or `null`. */
+  firstContentfulPaint: number | null;
   /** Each largest contentful paint candidate of the main frame. The last one is the LCP. */
   lcpCandidates: number[];
   /** Each layout shift of the main frame. */
@@ -38,6 +40,7 @@ export const NO_MOMENTS: TraceMoments = {
   softNavigationStarts: [],
   firstInput: null,
   marks: [],
+  firstContentfulPaint: null,
   lcpCandidates: [],
   layoutShifts: [],
 };
@@ -123,6 +126,7 @@ export class MomentCollector {
   private readonly softNavigationStarts: number[] = [];
   private firstInput: number | null = null;
   private readonly marks: PendingMark[] = [];
+  private readonly contentfulPaints: FrameEvent[] = [];
   private readonly lcpCandidates: FrameEvent[] = [];
   private readonly layoutShifts: (FrameEvent & { score: number; hadRecentInput: boolean })[] = [];
 
@@ -139,6 +143,9 @@ export class MomentCollector {
         return;
       case "SoftNavigationStart":
         this.softNavigationStarts.push(ts);
+        return;
+      case "firstContentfulPaint":
+        this.contentfulPaints.push(frameEvent(event, ts, data));
         return;
       case "largestContentfulPaint::Candidate":
         this.lcpCandidates.push(frameEvent(event, ts, data));
@@ -184,6 +191,8 @@ export class MomentCollector {
       marks: this.marks
         .map((mark) => ({ name: mark.name, timestamp: this.markTimestamp(mark) }))
         .sort((a, b) => a.timestamp - b.timestamp),
+      firstContentfulPaint:
+        sorted(this.contentfulPaints.filter(inMainFrame).map((fcp) => fcp.ts))[0] ?? null,
       lcpCandidates: sorted(this.lcpCandidates.filter(inMainFrame).map((lcp) => lcp.ts)),
       layoutShifts: this.layoutShifts
         .filter(inMainFrame)
