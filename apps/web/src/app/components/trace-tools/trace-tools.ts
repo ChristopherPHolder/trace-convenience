@@ -1,19 +1,21 @@
 import { ChangeDetectionStrategy, Component, signal } from "@angular/core";
 import { FilmStripComponent } from "../film-strip/film-strip";
 import { FlameChartComponent } from "../flame-chart/flame-chart";
+import { TraceComparisonComponent } from "../trace-comparison/trace-comparison";
 
 /** What the app can make from a trace. */
-export type TraceTool = "film-strip" | "flame-chart";
+export type TraceTool = "film-strip" | "flame-chart" | "compare";
 
 const TOOLS: readonly { id: TraceTool; label: string }[] = [
   { id: "film-strip", label: "Film strip" },
   { id: "flame-chart", label: "Flame chart" },
+  { id: "compare", label: "Compare" },
 ];
 
 /** The tools for the loaded trace, one tab each. Only the selected tool is rendered. */
 @Component({
   selector: "app-trace-tools",
-  imports: [FilmStripComponent, FlameChartComponent],
+  imports: [FilmStripComponent, FlameChartComponent, TraceComparisonComponent],
   templateUrl: "./trace-tools.html",
   styleUrl: "./trace-tools.scss",
   changeDetection: ChangeDetectionStrategy.OnPush,

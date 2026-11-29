@@ -4,6 +4,8 @@ export * from "./image";
 export * from "./time";
 export * from "./film-strip";
 export * from "./film-strip-range";
+export * from "./comparison";
 export * from "./markers";
 export * from "./moments";
 export * from "./flame-chart";
+export * from "./paint";

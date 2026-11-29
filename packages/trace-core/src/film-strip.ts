@@ -58,7 +58,9 @@ export function selectFilmStripFrames(
   };
 
   const intervalMs = options.intervalMs ?? 0;
-  const sampling = intervalMs > 0 && screenshots.length > 1;
+  // One screenshot needs no sampling on its own, but in a window it must
+  // still fill the window's steps, so it lines up with other strips.
+  const sampling = intervalMs > 0 && (screenshots.length > 1 || options.window !== undefined);
   // Interval sampling runs to the first step at or after the end, so keep the
   // screenshots up to that step, not only up to the end.
   const steps = sampling ? samplingSteps(window, intervalMs) : 0;

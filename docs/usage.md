@@ -17,7 +17,7 @@ Drop the JSON file on the upload zone, or click **Browse files**.
 - The app holds one trace at a time. Loading another one replaces it.
 - The trace is read and parsed in the browser. Nothing is sent to a server, and nothing is stored: a reload clears it.
 
-The tabs under the file choose what to make from the trace: a **Film strip** or a **Flame chart**.
+The tabs under the file choose what to make from the trace: a **Film strip**, a **Flame chart**, or a comparison with other traces (**Compare**).
 
 ## Film strip
 
@@ -64,6 +64,18 @@ Pick a format next to **Download**:
 - **GIF**: an animation of the visible frames, 500 ms per frame.
 
 Both exports use the frames currently in the strip, so the interval, start and end settings apply to them.
+
+## Compare
+
+**Compare** stacks two to four traces as rows on one clock, for example today's page and a run with a fix, a cold and a cached navigation, or a soft and a hard navigation of the same URL. It starts with the loaded trace. **Add traces** adds the others; like the loaded one, they stay in your browser.
+
+- **One clock.** Each row starts at its own **Start at** event, so `0 ms` is the tap or the navigation in every row, and frames line up in columns, one per **Interval**.
+- **Each row ends at its own end.** The row that finishes sooner is shorter, and a line marks its exact end time.
+- **A value per row.** The heading shows the time from start to end, for example `content stable 1.70s`, in green for the fastest row and red for the slowest.
+- **Headings.** Type in a row's heading to rename it. The arrows reorder the rows; × removes one.
+- **One axis** at the bottom replaces the time under each frame.
+
+**Download** saves the comparison as a **PNG** (the rows on one axis) or a **GIF** (the rows side by side, playing in real time on the same clock, holding the end for two seconds). Both carry the **Title in the export**, for example what was recorded and under which network and CPU, and use the **Export theme**, light or dark.
 
 ## Flame chart
 

@@ -1,0 +1,213 @@
+<section class="comparison" aria-labelledby="comparison-title">
+  <div class="comparison-header">
+    <div class="comparison-heading">
+      <h3 id="comparison-title" class="comparison-title">Compare traces</h3>
+      <p pbDescription>
+        Two to four traces as rows on one clock. Each row starts at its own start event and ends at
+        its own end.
+      </p>
+    </div>
+
+    <div class="comparison-actions">
+      <input
+        #fileInput
+        type="file"
+        accept=".json,application/json"
+        multiple
+        class="visually-hidden"
+        tabindex="-1"
+        aria-hidden="true"
+        (change)="onAddFiles($event)"
+      />
+      <button
+        pbButton
+        variant="ghost"
+        type="button"
+        [disabled]="isFull() || isAdding()"
+        (click)="fileInput.click()"
+      >
+        Add traces
+      </button>
+
+      <label class="visually-hidden" for="comparison-format">Download format</label>
+      <select
+        id="comparison-format"
+        class="pb-input format-select"
+        (change)="onFormatChange($event)"
+      >
+        <option value="png" [selected]="format() === 'png'">PNG</option>
+        <option value="gif" [selected]="format() === 'gif'">GIF</option>
+      </select>
+      <button pbButton type="button" [disabled]="layout().columns === 0" (click)="onDownload()">
+        Download
+      </button>
+    </div>
+  </div>
+
+  @for (error of errors(); track error.fileName) {
+  <pb-notice kind="error" class="comparison-notice"
+    >{{ error.fileName }}: {{ error.message }}</pb-notice
+  >
+  } @if (exportError(); as message) {
+  <pb-notice kind="error" class="comparison-notice">{{ message }}</pb-notice>
+  }
+
+  <div class="comparison-settings">
+    <app-anchor-picker
+      kind="start"
+      idPrefix="comparison-start"
+      [anchor]="start()"
+      [available]="startAnchors()"
+      (anchorChange)="onStartChange($event)"
+    />
+    <app-anchor-picker
+      kind="end"
+      idPrefix="comparison-end"
+      [anchor]="end()"
+      [available]="endAnchors()"
+      [defaultTimeMs]="1000"
+      (anchorChange)="onEndChange($event)"
+    />
+    <div class="comparison-field">
+      <label class="field-label" for="comparison-interval">Interval</label>
+      <select id="comparison-interval" class="pb-input" (change)="onIntervalChange($event)">
+        @for (ms of intervals; track ms) {
+        <option [value]="ms" [selected]="ms === intervalMs()">{{ ms }} ms</option>
+        }
+      </select>
+    </div>
+    <div class="comparison-field comparison-field-wide">
+      <label class="field-label" for="comparison-title-input">Title in the export</label>
+      <input
+        id="comparison-title-input"
+        type="text"
+        class="pb-input"
+        placeholder="For example: Listing → detail page, mid-tier phone, Slow 4G"
+        [value]="title()"
+        (input)="onTitleChange($event)"
+      />
+    </div>
+    <div class="comparison-field">
+      <label class="field-label" for="comparison-theme">Export theme</label>
+      <select id="comparison-theme" class="pb-input" (change)="onThemeChange($event)">
+        <option value="light" [selected]="theme() === 'light'">Light</option>
+        <option value="dark" [selected]="theme() === 'dark'">Dark</option>
+      </select>
+    </div>
+  </div>
+
+  @if (raisedInterval(); as ms) {
+  <pb-notice class="comparison-notice">
+    The rows are too long for {{ intervalMs() }} ms columns, so they use {{ ms }} ms.
+  </pb-notice>
+  } @if (missing() > 0) {
+  <pb-notice class="comparison-notice">
+    Add {{ missing() === 2 ? "two traces" : "one more trace" }} to compare, up to {{ maxTraces }} in
+    all. They stay in your browser.
+  </pb-notice>
+  } @if (rows().length > 0) {
+  <div class="comparison-scroll">
+    <div class="comparison-grid" [style.--columns]="layout().columns">
+      @for (row of rows(); track row.id; let index = $index, last = $last) {
+      <div class="comparison-row">
+        <div class="row-heading">
+          <input
+            type="text"
+            class="pb-input row-label"
+            [value]="row.label"
+            (input)="onLabelChange(row.id, $event)"
+            [attr.aria-label]="'Heading of row ' + (index + 1)"
+          />
+          <pb-badge
+            class="row-value text-tabular"
+            [tone]="row.verdict === 'good' ? 'done' : 'quiet'"
+            [class.bad]="row.verdict === 'bad'"
+            >{{ row.value }}</pb-badge
+          >
+          <span class="row-file">{{ row.fileName }}</span>
+          <span class="row-actions">
+            <button
+              pbIconButton
+              type="button"
+              [disabled]="index === 0"
+              (click)="onMove(row.id, -1)"
+              [attr.aria-label]="'Move ' + row.label + ' up'"
+            >
+              <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                <path
+                  fill-rule="evenodd"
+                  d="M14.707 12.707a1 1 0 01-1.414 0L10 9.414l-3.293 3.293a1 1 0 01-1.414-1.414l4-4a1 1 0 011.414 0l4 4a1 1 0 010 1.414z"
+                  clip-rule="evenodd"
+                />
+              </svg>
+            </button>
+            <button
+              pbIconButton
+              type="button"
+              [disabled]="last"
+              (click)="onMove(row.id, 1)"
+              [attr.aria-label]="'Move ' + row.label + ' down'"
+            >
+              <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                <path
+                  fill-rule="evenodd"
+                  d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z"
+                  clip-rule="evenodd"
+                />
+              </svg>
+            </button>
+            <button
+              pbIconButton
+              type="button"
+              (click)="onRemove(row.id)"
+              [attr.aria-label]="'Remove ' + row.label"
+            >
+              <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                <path
+                  fill-rule="evenodd"
+                  d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z"
+                  clip-rule="evenodd"
+                />
+              </svg>
+            </button>
+          </span>
+        </div>
+
+        @for (notice of row.notices; track notice) {
+        <p class="row-notice">{{ notice }}</p>
+        }
+
+        <div class="row-frames">
+          @for (image of row.images; track $index) {
+          <div class="cell">
+            <img
+              [src]="image"
+              [alt]="row.label + ' at ' + row.frames[$index].relativeTime"
+              loading="lazy"
+            />
+          </div>
+          } @if (row.range) {
+          <div
+            class="row-end"
+            [class.good]="row.verdict === 'good'"
+            [class.bad]="row.verdict === 'bad'"
+            [style.--end]="row.endColumn"
+            role="img"
+            [attr.aria-label]="row.label + ' ends at ' + row.value"
+          ></div>
+          }
+        </div>
+      </div>
+      }
+
+      <div class="comparison-axis" aria-hidden="true">
+        @for (tick of layout().ticks; track tick.column) {
+        <span class="tick" [class.labelled]="!!tick.label" [style.--column]="tick.column">
+          {{ tick.label }}
+        </span>
+        }
+      </div>
+    </div>
+  </div>
+  }
+</section>
