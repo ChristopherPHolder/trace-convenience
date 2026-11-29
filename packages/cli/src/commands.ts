@@ -160,7 +160,7 @@ export async function runCompare(command: CompareCommand): Promise<CompareReport
   const images = await Promise.all(layout.rows.map((row) => decodeFrames(row.frames)));
   const options = { title: command.title, theme: command.theme, frameHeight: command.frameHeight };
   if (command.format === "png") {
-    const size = measureComparison(layout, images, options);
+    const size = painting(() => measureComparison(layout, images, options));
     await write(
       command.out,
       await renderPng(size, (ctx) => paintComparison<Image>(ctx, layout, images, options)),
@@ -260,6 +260,15 @@ function nullable(value: number | null, map: (value: number) => number): number 
 /** The comparison GIF plays in real time, one column per interval, and holds the end. */
 function comparisonDelay(layout: ComparisonLayout, column: number): number {
   return column === layout.columns - 1 ? COMPARISON_GIF_HOLD_MS : Math.max(20, layout.intervalMs);
+}
+
+/** Reports a painter's refusal, such as a comparison too long for one image, as a message. */
+function painting<T>(paint: () => T): T {
+  try {
+    return paint();
+  } catch (error) {
+    throw new CliError(error instanceof Error ? error.message : String(error));
+  }
 }
 
 async function write(file: string, bytes: Uint8Array): Promise<void> {

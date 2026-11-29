@@ -172,6 +172,24 @@ describe("main", () => {
     expect(compare.code).toBe(0);
   });
 
+  it("suggests an interval when a comparison is too long for one PNG", async () => {
+    const long = join(dir, "long.json");
+    writeFileSync(long, JSON.stringify(await trace([0, 600_000], 0)));
+
+    const { code, stderr } = await run(
+      "compare",
+      long,
+      today,
+      "--interval",
+      "50",
+      "--out",
+      join(dir, "long.png"),
+    );
+
+    expect(code).toBe(1);
+    expect(stderr).toMatch(/too many for one image\. Use an interval of \d+ ms or more/);
+  });
+
   it("fails when a trace lacks the start, saying what it has", async () => {
     const { code, stderr } = await run(
       "film-strip",
