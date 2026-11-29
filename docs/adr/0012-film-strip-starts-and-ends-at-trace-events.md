@@ -25,5 +25,6 @@ A CLI and a comparison view are planned on top of the same logic, so the choice 
 - A strip of a navigation reads as "time after the navigation" without any arithmetic, and the settings carry over to another trace of the same journey because they name events, not times.
 - The settings dialog lists only the events a trace has, so a trace recorded without them looks the same as before.
 - The WebMCP settings changed from `timeRangeStartMs`, `timeRangeEndMs` and `timeRangeEnabled` to `start` and `end`. Agents written against the old names break; the tools are experimental (ADR 0010).
-- A window with interval sampling may now end one step later than before.
+- A window with interval sampling may now end one step later than before. The screenshots up to that last step are kept, so it shows what was on screen then.
+- A strip samples at most 5000 frames (`MAX_SAMPLED_FRAMES`), so a typo such as an end hours after the start cannot hang the page. Time anchors too large to be a number are rejected.
 - Soft navigation start and first input take the first one in the trace. Choosing a later one needs a mark.

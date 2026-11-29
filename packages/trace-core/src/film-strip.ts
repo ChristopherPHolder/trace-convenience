@@ -57,11 +57,19 @@ export function selectFilmStripFrames(
     end: screenshots[screenshots.length - 1].timestamp,
   };
 
-  const inWindow = filterToWindow(screenshots, window.start, window.end);
-  const sampled: SampledScreenshot[] =
-    options.intervalMs && options.intervalMs > 0 && screenshots.length > 1
-      ? sampleAtInterval(inWindow, options.intervalMs, window)
-      : inWindow;
+  const intervalMs = options.intervalMs ?? 0;
+  const sampling = intervalMs > 0 && screenshots.length > 1;
+  // Interval sampling runs to the first step at or after the end, so keep the
+  // screenshots up to that step, not only up to the end.
+  const steps = sampling ? samplingSteps(window, intervalMs) : 0;
+  const inWindow = filterToWindow(
+    screenshots,
+    window.start,
+    sampling ? window.start + steps * intervalMs * 1000 : window.end,
+  );
+  const sampled: SampledScreenshot[] = sampling
+    ? sampleAtInterval(inWindow, intervalMs, window.start, steps)
+    : inWindow;
 
   return sampled.map((shot, index) => {
     const displayTimestamp = shot.syntheticTimestamp ?? shot.timestamp;
@@ -107,23 +115,34 @@ function filterToWindow(shots: readonly Screenshot[], start: number, end: number
 }
 
 /**
- * Re-samples screenshots onto a fixed timeline every `intervalMs`, from the
- * window's start to the first step at or after its end, so the last frame
- * shows the screen once the end has passed.
+ * A strip samples at most this many frames. A window hours long at a short
+ * interval would otherwise hang the page building millions of frames.
  */
-function sampleAtInterval(
-  shots: Screenshot[],
-  intervalMs: number,
-  window: TimeWindow,
-): SampledScreenshot[] {
+export const MAX_SAMPLED_FRAMES = 5000;
+
+/**
+ * The number of interval steps from the window's start to the first step at
+ * or after its end, so the last frame shows the screen once the end has
+ * passed. Capped so a strip has at most `MAX_SAMPLED_FRAMES` frames.
+ */
+function samplingSteps(window: TimeWindow, intervalMs: number): number {
   const durationMs = Math.max(0, (window.end - window.start) / 1000);
   // A small tolerance, so float error does not add a step past an exact end.
   const steps = Math.ceil(durationMs / intervalMs - 1e-9);
+  return Math.min(steps, MAX_SAMPLED_FRAMES - 1);
+}
 
+/** Re-samples screenshots onto a fixed timeline: `steps + 1` frames, `intervalMs` apart. */
+function sampleAtInterval(
+  shots: Screenshot[],
+  intervalMs: number,
+  start: number,
+  steps: number,
+): SampledScreenshot[] {
   const sampled: SampledScreenshot[] = [];
   let shotIndex = 0;
   for (let step = 0; step <= steps; step++) {
-    const syntheticTimestamp = window.start + step * intervalMs * 1000;
+    const syntheticTimestamp = start + step * intervalMs * 1000;
     while (shotIndex < shots.length - 1 && shots[shotIndex + 1].timestamp <= syntheticTimestamp) {
       shotIndex++;
     }

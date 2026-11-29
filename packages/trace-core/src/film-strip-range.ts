@@ -200,8 +200,10 @@ function parseShared(
     return { type: "mark", name };
   }
   const time = /^(\d+(?:\.\d+)?)\s*ms$/.exec(value);
-  if (time) return { type: "time", ms: Number(time[1]) };
-  return null;
+  if (!time) return null;
+  const ms = Number(time[1]);
+  if (!Number.isFinite(ms)) throw new Error(`The time "${value}" is too large.`);
+  return { type: "time", ms };
 }
 
 /** Writes an anchor as the text `parseStartAnchor` and `parseEndAnchor` read. */

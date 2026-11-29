@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { screenshotSpanMs, selectFilmStripFrames } from "./film-strip";
+import { MAX_SAMPLED_FRAMES, screenshotSpanMs, selectFilmStripFrames } from "./film-strip";
 import type { Screenshot } from "./types";
 
 /** Builds screenshots at the given offsets (ms) from a fixed origin. */
@@ -141,6 +141,26 @@ describe("selectFilmStripFrames", () => {
 
       expect(displayMsOf(frames)).toEqual([0, 100, 200, 300]);
       expect(dataOf(frames)).toEqual(["frame0", "frame1", "frame2", "frame3"]);
+    });
+
+    it("shows the screenshot at the last step, past the end of the window", () => {
+      // The last step (200) is past the end (101); its frame is the 200 ms screenshot.
+      const frames = selectFilmStripFrames(shotsAtMs(0, 100, 110, 120, 200), {
+        window: windowMs(0, 101),
+        intervalMs: 200,
+      });
+
+      expect(displayMsOf(frames)).toEqual([0, 200]);
+      expect(dataOf(frames)).toEqual(["frame0", "frame4"]);
+    });
+
+    it("samples at most MAX_SAMPLED_FRAMES frames", () => {
+      const frames = selectFilmStripFrames(shotsAtMs(0, 100), {
+        window: windowMs(0, 10_000_000),
+        intervalMs: 10,
+      });
+
+      expect(frames).toHaveLength(MAX_SAMPLED_FRAMES);
     });
 
     it("shows the first screenshot at steps before it", () => {

@@ -177,6 +177,10 @@ describe("anchors as text", () => {
     },
   );
 
+  it("rejects a time too large to be a number", () => {
+    expect(() => parseEndAnchor(`${"9".repeat(309)}ms`)).toThrow(/too large/);
+  });
+
   it("accepts a space before ms and fractions", () => {
     expect(parseStartAnchor(" 12.5 ms")).toEqual({ type: "time", ms: 12.5 });
   });
