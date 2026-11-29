@@ -6,6 +6,7 @@ import {
   markerEndAnchor,
   markerSourcesIn,
   parseMarker,
+  stackLabels,
 } from "./markers";
 import { NO_MOMENTS, type TraceMoments } from "./moments";
 
@@ -131,6 +132,20 @@ describe("layoutFilmStripMarkers", () => {
   });
 });
 
+describe("stackLabels", () => {
+  it("puts a label on the first row it does not overlap", () => {
+    // 0–50 and 40–90 overlap; 100–150 fits after the first; 45 overlaps both.
+    expect(
+      stackLabels([
+        { x: 0, width: 50 },
+        { x: 100, width: 50 },
+        { x: 40, width: 50 },
+        { x: 45, width: 10 },
+      ]),
+    ).toEqual([0, 0, 1, 2]);
+  });
+});
+
 describe("markerSourcesIn", () => {
   it("offers what the trace has", () => {
     const sources = markerSourcesIn(
@@ -173,6 +188,18 @@ describe("markers as text", () => {
       expect(formatMarker(parseMarker(text))).toBe(text);
     },
   );
+
+  it.each([
+    [{ source: { type: "mark", name: "state=ready" } }, "mark:state\\=ready"],
+    [{ source: { type: "mark", name: "a\\b=c" }, label: "x=y" }, "mark:a\\\\b\\=c=x=y"],
+  ] as const)("round-trips mark names with = and \\: %j", (definition, text) => {
+    expect(formatMarker(definition)).toBe(text);
+    expect(parseMarker(text)).toEqual(definition);
+  });
+
+  it("rejects a time too large to be a number", () => {
+    expect(() => parseMarker(`${"9".repeat(309)}ms`)).toThrow(/too large/);
+  });
 
   it("reads a label with spaces", () => {
     expect(parseMarker("mark:done = Content stable")).toEqual({

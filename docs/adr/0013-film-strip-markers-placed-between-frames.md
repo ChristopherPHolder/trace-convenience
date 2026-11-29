@@ -15,9 +15,9 @@ The page, the PNG and the GIF all need to show the same markers, and a CLI will 
 - **`trace-core` places them.** `layoutFilmStripMarkers` turns each marker into a fractional frame index: 2.5 is halfway between the third and fourth frames' times. It is linear between the frames' display times, so it is exact with interval sampling and still right between uneven frames without it. Markers outside the frames are left out.
 - **Positions are in frames, not pixels.** Each renderer turns the index into x between the frames' centres: the page in percent of the track, the PNG from the frames' drawn positions. A renderer does not have to know about time.
 - **Label rows are decided once.** Markers closer than one frame get their labels on different rows, so the page and the PNG stack them the same way.
-- **The GIF shows a timeline.** A GIF frame is one screenshot, so there is no "between". Each frame gets a track with a tick per marker and a dot for the frame shown, from the same positions.
+- **The GIF shows a timeline.** A GIF frame is one screenshot, so there is no "between". Each frame gets a track with a tick per marker and a dot for the frame shown, from the same positions. The track squeezes the whole strip into one frame's width, so its label rows are worked out again at that scale with `stackLabels`.
 - **Ending on a marker reuses the end anchors.** `markerEndAnchor` maps a marker to the end anchor of the same moment (`fcp` and `last-layout-shift:<score>` were added for this), so the strip's last frame is the first at or after it.
-- **Markers have a text form** (`lcp`, `mark:done=Content stable`, `layout-shifts:0.05`), used by the WebMCP tool and later the CLI.
+- **Markers have a text form** (`lcp`, `mark:done=Content stable`, `layout-shifts:0.05`), used by the WebMCP tool and later the CLI. `=` starts the label, so a mark name writes `=` as `\=` and `\` as `\\`.
 
 ## Consequences
 

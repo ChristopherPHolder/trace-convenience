@@ -1,5 +1,7 @@
 import { Injectable, inject } from "@angular/core";
 import {
+  estimateLabelWidth,
+  stackLabels,
   toDataUri,
   type FilmStripFrame,
   type FilmStripMarker,
@@ -153,7 +155,11 @@ export class FilmStripExportService {
     const scaledWidth = Math.round(maxImageHeight * aspectRatio);
     const textHeight = showTimestamps ? 60 : 0;
     // A timeline under the frames, with a tick per marker and the current frame.
-    const timelineHeight = markers.length > 0 ? 24 + laneCount(markers) * 36 : 0;
+    // It squeezes the whole strip into one frame's width, so its label rows
+    // are worked out at that scale, not from the strip's rows.
+    const gifLanes = timelineLanes(markers, frames.length, scaledWidth);
+    const timelineHeight =
+      markers.length > 0 ? 24 + (Math.max(...gifLanes) + 1) * GIF_MARKER_ROW : 0;
     const canvasHeight = maxImageHeight + textHeight + timelineHeight;
 
     // Create GIF encoder
@@ -198,7 +204,7 @@ export class FilmStripExportService {
       }
 
       if (markers.length > 0) {
-        drawGifTimeline(ctx, markers, i, frames.length, {
+        drawGifTimeline(ctx, markers, gifLanes, i, frames.length, {
           top: maxImageHeight + textHeight,
           width: scaledWidth,
           height: timelineHeight,
@@ -289,6 +295,31 @@ function drawMarkerLabel(
   ctx.textBaseline = "alphabetic";
 }
 
+const GIF_TIMELINE_MARGIN = 24;
+const GIF_MARKER_ROW = 36;
+const GIF_LABEL_FONT_SIZE = 20;
+
+/** Where a fractional frame index lands on the GIF's timeline. */
+function timelineX(frameCount: number, width: number): (position: number) => number {
+  const span = Math.max(1, frameCount - 1);
+  return (position) => GIF_TIMELINE_MARGIN + (position / span) * (width - GIF_TIMELINE_MARGIN * 2);
+}
+
+/** The label row of each marker on the GIF's timeline, so no label covers another. */
+function timelineLanes(
+  markers: readonly FilmStripMarker[],
+  frameCount: number,
+  width: number,
+): number[] {
+  const xAt = timelineX(frameCount, width);
+  return stackLabels(
+    markers.map((marker) => ({
+      x: xAt(marker.position),
+      width: estimateLabelWidth(`${marker.label} · ${marker.time}`, GIF_LABEL_FONT_SIZE),
+    })),
+  );
+}
+
 /**
  * Draws the GIF's timeline: a track across the frame, a tick and label per
  * marker, and a dot where the current frame is.
@@ -296,25 +327,25 @@ function drawMarkerLabel(
 function drawGifTimeline(
   ctx: CanvasRenderingContext2D,
   markers: readonly FilmStripMarker[],
+  lanes: readonly number[],
   frameIndex: number,
   frameCount: number,
   box: { top: number; width: number; height: number },
 ): void {
-  const margin = 24;
-  const span = Math.max(1, frameCount - 1);
-  const xAt = (position: number) => margin + (position / span) * (box.width - margin * 2);
+  const xAt = timelineX(frameCount, box.width);
+  const margin = GIF_TIMELINE_MARGIN;
   const trackY = box.top + box.height - 16;
 
   ctx.fillStyle = "#e5e7eb";
   ctx.fillRect(margin, trackY - 2, box.width - margin * 2, 4);
 
-  for (const marker of markers) {
+  markers.forEach((marker, index) => {
     const x = xAt(marker.position);
-    const top = box.top + 6 + marker.lane * 36;
+    const top = box.top + 6 + lanes[index] * GIF_MARKER_ROW;
     ctx.fillStyle = MARKER_COLOR;
     ctx.fillRect(x - 2, top, 4, trackY + 6 - top);
-    drawMarkerLabel(ctx, marker, x, top, 30, 20, box.width);
-  }
+    drawMarkerLabel(ctx, marker, x, top, 30, GIF_LABEL_FONT_SIZE, box.width);
+  });
 
   ctx.fillStyle = "#1f2937";
   ctx.beginPath();

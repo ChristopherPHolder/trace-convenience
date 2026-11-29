@@ -172,7 +172,7 @@ export function markerEndAnchor(source: MarkerSource): EndAnchor {
  * optionally followed by `=<label>`. Throws on anything else.
  */
 export function parseMarker(text: string): MarkerDefinition {
-  const separator = text.indexOf("=");
+  const separator = labelSeparator(text);
   const sourceText = (separator === -1 ? text : text.slice(0, separator)).trim();
   const label = separator === -1 ? undefined : text.slice(separator + 1).trim() || undefined;
 
@@ -187,7 +187,7 @@ export function parseMarker(text: string): MarkerDefinition {
       minScore: parseScore(sourceText.slice("layout-shifts:".length)),
     };
   } else if (sourceText.startsWith("mark:") && sourceText.length > "mark:".length) {
-    source = { type: "mark", name: sourceText.slice("mark:".length) };
+    source = { type: "mark", name: unescapeName(sourceText.slice("mark:".length)) };
   } else {
     const time = /^(\d+(?:\.\d+)?)\s*ms$/.exec(sourceText);
     if (!time) {
@@ -195,7 +195,9 @@ export function parseMarker(text: string): MarkerDefinition {
         `Unknown marker "${text}". Use fcp, lcp, mark:<name>, layout-shifts[:<min score>] or a time such as 1200ms, optionally followed by =<label>.`,
       );
     }
-    source = { type: "time", ms: Number(time[1]) };
+    const ms = Number(time[1]);
+    if (!Number.isFinite(ms)) throw new Error(`The time "${sourceText}" is too large.`);
+    source = { type: "time", ms };
   }
   return label === undefined ? { source } : { source, label };
 }
@@ -206,7 +208,7 @@ export function formatMarker(definition: MarkerDefinition): string {
   let text: string;
   switch (source.type) {
     case "mark":
-      text = `mark:${source.name}`;
+      text = `mark:${escapeName(source.name)}`;
       break;
     case "layout-shifts":
       text = source.minScore ? `layout-shifts:${source.minScore}` : "layout-shifts";
@@ -218,6 +220,54 @@ export function formatMarker(definition: MarkerDefinition): string {
       text = source.type;
   }
   return definition.label ? `${text}=${definition.label}` : text;
+}
+
+/**
+ * In the text form, `=` starts the label, so a mark name writes `=` as `\=`
+ * and `\` as `\\`. The label is everything after the first unescaped `=`.
+ */
+function escapeName(name: string): string {
+  return name.replace(/[\\=]/g, (char) => `\\${char}`);
+}
+
+function unescapeName(name: string): string {
+  return name.replace(/\\([\\=])/g, "$1");
+}
+
+/** The index of the first `=` not escaped with `\`, or -1. */
+function labelSeparator(text: string): number {
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === "\\") i++;
+    else if (text[i] === "=") return i;
+  }
+  return -1;
+}
+
+/**
+ * Gives each label a row so that none overlaps the one before it in its row.
+ * `items` are in any order; each has the x its label starts at and its width,
+ * in the renderer's units. Returns the row of each item, 0 first.
+ */
+export function stackLabels(items: readonly { x: number; width: number }[], gap = 4): number[] {
+  const order = items.map((_, index) => index).sort((a, b) => items[a].x - items[b].x);
+  const rowEnds: number[] = [];
+  const rows: number[] = Array.from({ length: items.length }, () => 0);
+  for (const index of order) {
+    const { x, width } = items[index];
+    let row = rowEnds.findIndex((end) => x >= end + gap);
+    if (row === -1) row = rowEnds.length;
+    rowEnds[row] = x + width;
+    rows[index] = row;
+  }
+  return rows;
+}
+
+/**
+ * A safe guess at how wide a label is in a sans-serif font, so a layout can
+ * size its rows before it has a canvas to measure on.
+ */
+export function estimateLabelWidth(text: string, fontSize: number): number {
+  return text.length * fontSize * 0.62 + fontSize;
 }
 
 /** Describes a marker source for people, for example "LCP" or "layout shifts of 0.05 or more". */
