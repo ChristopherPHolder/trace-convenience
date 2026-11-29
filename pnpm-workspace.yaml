@@ -5,6 +5,7 @@ packages:
 catalogMode: prefer
 
 catalog:
+  "@napi-rs/canvas": ^1.2.1
   "@types/node": 26.6.5
   # @push-based/vite-plugin-ngp requires TypeScript >=6.0 <6.1.
   typescript: 6.0.3
@@ -12,6 +13,8 @@ catalog:
   vite-plus: 1.6.0
   vitest: 5.1.0
   "@vitest/coverage-v8": 5.1.0
+  # Encodes the GIF exports in apps/web and packages/cli.
+  gifenc: ^1.0.3
 
 onlyBuiltDependencies:
   - "@parcel/watcher"

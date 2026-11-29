@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vite-plus/test";
-import { MAX_SAMPLED_FRAMES, screenshotSpanMs, selectFilmStripFrames } from "./film-strip";
+import {
+  MAX_SAMPLED_FRAMES,
+  intervalThatFits,
+  sampledFrameCount,
+  screenshotSpanMs,
+  selectFilmStripFrames,
+} from "./film-strip";
 import type { Screenshot } from "./types";
 
 /** Builds screenshots at the given offsets (ms) from a fixed origin. */
@@ -27,6 +33,19 @@ describe("screenshotSpanMs", () => {
 
   it("is the gap between first and last screenshot in ms", () => {
     expect(screenshotSpanMs(shotsAtMs(0, 400, 1500))).toBe(1500);
+  });
+});
+
+describe("intervalThatFits", () => {
+  it("keeps an interval that fits", () => {
+    expect(sampledFrameCount(400_000, 100)).toBe(4001);
+    expect(intervalThatFits(400_000, 100)).toBe(100);
+  });
+
+  it("raises it to the shortest round interval that fits", () => {
+    expect(sampledFrameCount(600_000, 100)).toBe(6001);
+    expect(intervalThatFits(600_000, 100)).toBe(200);
+    expect(intervalThatFits(100_000_000, 100)).toBe(21_000);
   });
 });
 

@@ -2,6 +2,7 @@ import { Component, ChangeDetectionStrategy, signal, computed, inject } from "@a
 import {
   describeAnchor,
   formatTimestamp,
+  MAX_SAMPLED_FRAMES,
   toDataUri,
   type FilmStripMarker,
 } from "@trace-convenience/trace-core";
@@ -83,6 +84,12 @@ export class FilmStripComponent {
     if (unresolved.includes("end")) {
       notices.push(
         `This trace has no ${describeAnchor(this.settingsService.end())} after the start, so the strip ends at the last screenshot.`,
+      );
+    }
+    const reachEnd = this.filmStripService.intervalToReachEnd();
+    if (reachEnd !== null) {
+      notices.push(
+        `The strip stops at ${MAX_SAMPLED_FRAMES} frames, before its end. An interval of ${reachEnd} ms or more reaches the end.`,
       );
     }
     return notices;

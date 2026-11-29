@@ -91,6 +91,18 @@ describe("FilmStripService", () => {
     ]);
   });
 
+  it("says which interval reaches the end when the frame cap cuts the strip short", () => {
+    traceService.addFile(traceFile(), traceWithScreenshotsAt([0, 600_000]));
+    settings.setUseIntervalFiltering(true);
+    settings.setMinIntervalMs(100);
+
+    expect(service.frames()).toHaveLength(5000);
+    expect(service.intervalToReachEnd()).toBe(200);
+
+    settings.setMinIntervalMs(200);
+    expect(service.intervalToReachEnd()).toBeNull();
+  });
+
   it("falls back to the screenshots for events the trace does not have", () => {
     traceService.addFile(traceFile(), traceWithScreenshotsAt([0, 100]));
 

@@ -1,13 +1,14 @@
 # Architecture
 
-Trace Convenience is a pnpm workspace managed by [Vite+](https://viteplus.dev). It has two packages:
+Trace Convenience is a pnpm workspace managed by [Vite+](https://viteplus.dev). It has three packages:
 
-| Package               | Name                            | Role                                                                |
-| --------------------- | ------------------------------- | ------------------------------------------------------------------- |
-| `packages/trace-core` | `@trace-convenience/trace-core` | Trace parsing, frame selection and chart layout, in pure TypeScript |
-| `apps/web`            | `web`                           | The Angular app: UI state, rendering and export                     |
+| Package               | Name                            | Role                                                                 |
+| --------------------- | ------------------------------- | -------------------------------------------------------------------- |
+| `packages/trace-core` | `@trace-convenience/trace-core` | Trace parsing, frame selection and chart layout, in pure TypeScript  |
+| `apps/web`            | `web`                           | The Angular app: UI state, rendering and export                      |
+| `packages/cli`        | `@trace-convenience/cli`        | The `trace-convenience` command: film strips and comparisons in Node |
 
-The split exists so that other front ends can reuse the trace logic. A CLI and an MCP server are planned. See [ADR 0009](adr/0009-framework-agnostic-trace-core-package.md).
+The split exists so that other front ends can reuse the trace logic. The CLI is the second; an MCP server is planned. See [ADR 0009](adr/0009-framework-agnostic-trace-core-package.md).
 
 ## From trace file to film strip
 
@@ -182,7 +183,7 @@ apps/web/src/
 
 **Markers.** `layoutFilmStripMarkers` gives each marker a fractional frame index and a label row. The page, the PNG and the GIF draw from those numbers, so they agree. See [ADR 0013](adr/0013-film-strip-markers-placed-between-frames.md).
 
-**Export.** `FilmStripExportService` draws the frames on a canvas and downloads the result. The PNG is one image with the frames side by side, and markers as lines between them with their labels above. The GIF puts a timeline under each frame, with a tick per marker and a dot for the frame shown. The GIF is encoded with [gifenc](https://github.com/mattdesl/gifenc), which is loaded with a dynamic `import()` so it stays out of the initial bundle.
+**Export.** `FilmStripExportService` draws the frames on a canvas with `trace-core`'s painters and downloads the result. The PNG is one image with the frames side by side, and markers as lines between them with their labels above. The GIF puts a timeline under each frame, with a tick per marker and a dot for the frame shown. The GIF is encoded with [gifenc](https://github.com/mattdesl/gifenc), which is loaded with a dynamic `import()` so it stays out of the initial bundle.
 
 **Tools.** `TraceToolsComponent` shows one tab per tool and renders only the selected one. The selected tool is a signal in the component; there is no router.
 
@@ -208,6 +209,25 @@ A tool that cannot do what it was asked returns `{ error: "..." }` in place of i
 
 WebMCP is behind a flag in Chrome. See [Try the WebMCP tools](development.md#try-the-webmcp-tools).
 
+## packages/cli
+
+Source: `packages/cli/src`. See [ADR 0016](adr/0016-cli-on-trace-core-with-napi-rs-canvas.md).
+
+```
+trace-convenience film-strip | compare      cli.ts → main.ts
+        │  parseCommand(argv)                 args.ts: node:util parseArgs, anchors and markers read by trace-core
+        ▼
+readTrace(file)                               read-trace.ts: gunzips by magic bytes, accepts a bare event array
+        │  parseTrace, resolveFilmStripRange, selectFilmStripFrames / layoutComparison   trace-core
+        ▼
+--json report                                 commands.ts: frame, marker and event times
+        │  decodeFrames → paintFilmStrip / paintComparison (+ …Frame for GIF)           trace-core painters
+        ▼
+@napi-rs/canvas → PNG, gifenc → GIF           render.ts, gif.ts
+```
+
+`vp pack` bundles `trace-core` into `dist/cli.mjs`, because its workspace exports point at TypeScript source. `@napi-rs/canvas` and `gifenc` stay dependencies.
+
 ## Toolchain
 
 One tool, `vp`, runs everything:
@@ -215,7 +235,7 @@ One tool, `vp`, runs everything:
 | Concern              | Tool                                                                                            | Config                                     |
 | -------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------ |
 | Dev server and build | Vite, with Angular compiled by [vite-plugin-ngp](https://push-based.github.io/vite-plugin-ngp/) | `apps/web/vite.config.ts`                  |
-| Library build        | `vp pack` (tsdown)                                                                              | `packages/trace-core/vite.config.ts`       |
+| Library build        | `vp pack` (tsdown)                                                                              | `packages/*/vite.config.ts`                |
 | Tests                | Vitest, with jsdom for the app                                                                  | `test` in each `vite.config.ts`            |
 | Lint and type check  | Oxlint with type-aware rules, plus angular-eslint as a JS plugin                                | `lint` in the root `vite.config.ts`        |
 | Format               | Oxfmt with its defaults                                                                         | `fmt` in the root `vite.config.ts`         |

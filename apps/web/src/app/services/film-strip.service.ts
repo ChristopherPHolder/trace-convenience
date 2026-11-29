@@ -2,6 +2,9 @@ import { Injectable, computed, inject } from "@angular/core";
 import {
   NO_MOMENTS,
   endAnchorsIn,
+  intervalThatFits,
+  MAX_SAMPLED_FRAMES,
+  sampledFrameCount,
   layoutFilmStripMarkers,
   markerSourcesIn,
   resolveFilmStripRange,
@@ -59,6 +62,22 @@ export class FilmStripService {
       window: this.range() ?? undefined,
       intervalMs: settings.useIntervalFiltering() ? settings.minIntervalMs() : undefined,
     });
+  });
+
+  /**
+   * When interval sampling would need more than `MAX_SAMPLED_FRAMES` frames,
+   * the strip stops before its end; this is the interval that would reach it.
+   * `null` when the strip is whole.
+   */
+  readonly intervalToReachEnd = computed(() => {
+    const range = this.range();
+    const settings = this.settingsService;
+    if (!range || !settings.useIntervalFiltering()) return null;
+    const durationMs = (range.end - range.start) / 1000;
+    const intervalMs = settings.minIntervalMs();
+    return sampledFrameCount(durationMs, intervalMs) > MAX_SAMPLED_FRAMES
+      ? intervalThatFits(durationMs, intervalMs)
+      : null;
   });
 
   /** The markers placed between the frames, whether or not they are shown. */

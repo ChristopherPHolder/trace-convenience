@@ -120,6 +120,16 @@ describe("resolveFilmStripRange", () => {
     expect(rangeMs(range)).toEqual({ startMs: 0, endMs: 2000, unresolved: ["start", "end"] });
   });
 
+  it("starts and ends on the only screenshot of a one-screenshot trace", () => {
+    const single = { screenshots: shotsAtMs(0), moments: NO_MOMENTS };
+
+    expect(rangeMs(resolveFilmStripRange(single))).toEqual({
+      startMs: 0,
+      endMs: 0,
+      unresolved: [],
+    });
+  });
+
   it("does not end before the start", () => {
     const range = resolveFilmStripRange(trace({ lcpCandidates: [at(300)] }), {
       start: { type: "time", ms: 500 },

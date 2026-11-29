@@ -122,6 +122,28 @@ function filterToWindow(shots: readonly Screenshot[], start: number, end: number
  */
 export const MAX_SAMPLED_FRAMES = 5000;
 
+/** Round intervals to raise a too-short one to, in ms. Past these, whole seconds. */
+const FITTING_STEPS_MS = [10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000, 10_000];
+
+/** How many frames interval sampling makes for a strip `durationMs` long, before the cap. */
+export function sampledFrameCount(durationMs: number, intervalMs: number): number {
+  return Math.ceil(Math.max(0, durationMs) / intervalMs - 1e-9) + 1;
+}
+
+/**
+ * `requestedMs`, or the shortest round interval at which a strip `durationMs`
+ * long fits in `MAX_SAMPLED_FRAMES` frames. Sampling caps a strip at that
+ * many, and a capped strip stops before its end.
+ */
+export function intervalThatFits(durationMs: number, requestedMs: number): number {
+  if (sampledFrameCount(durationMs, requestedMs) <= MAX_SAMPLED_FRAMES) return requestedMs;
+  const needed = durationMs / (MAX_SAMPLED_FRAMES - 1);
+  return (
+    FITTING_STEPS_MS.find((step) => step >= needed && step > requestedMs) ??
+    Math.ceil(needed / 1000) * 1000
+  );
+}
+
 /**
  * The number of interval steps from the window's start to the first step at
  * or after its end, so the last frame shows the screen once the end has
