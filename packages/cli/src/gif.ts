@@ -8,29 +8,43 @@ const gifenc: typeof gifencModule.default =
     : gifencModule.default;
 const { GIFEncoder, applyPalette, quantize } = gifenc;
 
-/** One frame of a GIF: RGBA pixels and how long it shows, in ms. */
-export interface GifFrame {
-  data: Uint8ClampedArray;
+/** Frames to encode as a GIF, drawn one at a time so they are never all in memory. */
+export interface GifSource {
   width: number;
   height: number;
-  delayMs: number;
+  count: number;
+  /** Draws frame `index` and returns its RGBA pixels. */
+  render(index: number): Uint8ClampedArray;
+  /** How long frame `index` shows, in ms. */
+  delayMs(index: number): number;
 }
 
-/** Encodes frames as a GIF with one palette for all, so colours do not flicker. */
-export function encodeGif(frames: readonly GifFrame[]): Uint8Array {
-  const combined = new Uint8ClampedArray(frames.reduce((sum, frame) => sum + frame.data.length, 0));
-  let offset = 0;
-  for (const frame of frames) {
-    combined.set(frame.data, offset);
-    offset += frame.data.length;
-  }
+/** The palette is built from at most this many frames, spread across the GIF. */
+const PALETTE_SAMPLES = 16;
+
+/**
+ * Encodes frames as a GIF with one palette for all, so colours do not
+ * flicker. The palette comes from a sample of the frames, and each frame is
+ * drawn, encoded and dropped in turn, so memory stays bounded.
+ */
+export function encodeGif(source: GifSource): Uint8Array {
+  const { width, height, count } = source;
+  const frameBytes = width * height * 4;
+  const samples =
+    count <= PALETTE_SAMPLES
+      ? Array.from({ length: count }, (_, i) => i)
+      : Array.from({ length: PALETTE_SAMPLES }, (_, i) =>
+          Math.round((i * (count - 1)) / (PALETTE_SAMPLES - 1)),
+        );
+  const combined = new Uint8ClampedArray(samples.length * frameBytes);
+  samples.forEach((index, i) => combined.set(source.render(index), i * frameBytes));
   const palette = quantize(combined, 256, { format: "rgb444" });
 
   const gif = GIFEncoder();
-  for (const frame of frames) {
-    gif.writeFrame(applyPalette(frame.data, palette), frame.width, frame.height, {
+  for (let index = 0; index < count; index++) {
+    gif.writeFrame(applyPalette(source.render(index), palette), width, height, {
       palette,
-      delay: frame.delayMs,
+      delay: source.delayMs(index),
     });
   }
   gif.finish();

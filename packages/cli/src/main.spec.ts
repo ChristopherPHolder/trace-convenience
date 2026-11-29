@@ -190,6 +190,18 @@ describe("main", () => {
     expect(stderr).toMatch(/too many for one image\. Use an interval of \d+ ms or more/);
   });
 
+  it("fails rather than cut a strip short at the frame cap, suggesting an interval", async () => {
+    const long = join(dir, "long-strip.json");
+    writeFileSync(long, JSON.stringify(await trace([0, 600_000], 0)));
+
+    const { code, stderr } = await run("film-strip", long, "--json");
+
+    expect(code).toBe(1);
+    expect(stderr).toMatch(
+      /needs 6001 frames at 100 ms; it can have at most 5000\. Use --interval 200 or more/,
+    );
+  });
+
   it("fails when a trace lacks the start, saying what it has", async () => {
     const { code, stderr } = await run(
       "film-strip",

@@ -3,7 +3,9 @@ import {
   describeAnchor,
   endAnchorsIn,
   formatAnchor,
+  intervalThatFits,
   layoutComparison,
+  MAX_SAMPLED_FRAMES,
   layoutFilmStripMarkers,
   measureComparison,
   measureComparisonFrame,
@@ -15,6 +17,7 @@ import {
   paintFilmStripFrame,
   parseTrace,
   resolveFilmStripRange,
+  sampledFrameCount,
   selectFilmStripFrames,
   startAnchorsIn,
   type ComparisonLayout,
@@ -76,7 +79,9 @@ export interface FilmStripReport extends StripReport {
 }
 
 export interface CompareReport {
+  /** Time between columns. Raised from `requestedIntervalMs` when the longest row would not fit. */
   intervalMs: number;
+  requestedIntervalMs: number;
   columns: number;
   rows: (StripReport & { label: string; value: string; verdict: string })[];
   image?: WrittenImage;
@@ -85,6 +90,7 @@ export interface CompareReport {
 export async function runFilmStrip(command: FilmStripCommand): Promise<FilmStripReport> {
   const trace = await loadTrace(command.trace);
   const range = resolveOrFail(command.trace, trace, command.start, command.end);
+  failIfCapped(command.intervalMs, (range.end - range.start) / 1000);
   const frames = selectFilmStripFrames(trace.screenshots, {
     window: range,
     intervalMs: command.intervalMs,
@@ -140,6 +146,7 @@ export async function runCompare(command: CompareCommand): Promise<CompareReport
   );
   const report: CompareReport = {
     intervalMs: layout.intervalMs,
+    requestedIntervalMs: layout.requestedIntervalMs,
     columns: layout.columns,
     rows: layout.rows.map((row, index) => ({
       label: row.label,
@@ -192,6 +199,19 @@ async function loadTrace(file: string): Promise<ParsedTrace> {
     );
   }
   return trace;
+}
+
+/**
+ * Fails when sampling would cap the strip before its end, suggesting an
+ * interval that reaches it. A comparison raises its interval itself.
+ */
+function failIfCapped(intervalMs: number, durationMs: number): void {
+  if (intervalMs <= 0) return;
+  const frames = sampledFrameCount(durationMs, intervalMs);
+  if (frames <= MAX_SAMPLED_FRAMES) return;
+  throw new CliError(
+    `The strip needs ${frames} frames at ${intervalMs} ms; it can have at most ${MAX_SAMPLED_FRAMES}. Use --interval ${intervalThatFits(durationMs, intervalMs)} or more.`,
+  );
 }
 
 /** Resolves the range, and fails, listing what the trace has, when an anchor is missing. */

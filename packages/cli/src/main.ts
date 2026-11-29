@@ -38,6 +38,11 @@ export async function main(
             ? await runFilmStrip(command)
             : await runCompare(command);
         if (command.json) output.stdout(`${JSON.stringify(report, null, 2)}\n`);
+        if ("requestedIntervalMs" in report && report.intervalMs !== report.requestedIntervalMs) {
+          output.stderr(
+            `The rows are too long for ${report.requestedIntervalMs} ms columns, so they use ${report.intervalMs} ms.\n`,
+          );
+        }
         if (report.image) {
           const { file, width, height } = report.image;
           output.stderr(`Wrote ${file} (${width}×${height})\n`);
