@@ -1,0 +1,28 @@
+{
+  "name": "@trace-convenience/cli",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Film strips and trace comparisons from the command line.",
+  "license": "MIT",
+  "bin": {
+    "trace-convenience": "./dist/cli.mjs"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "scripts": {
+    "build": "vp pack",
+    "test": "vp test"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "catalog:",
+    "gifenc": "catalog:"
+  },
+  "devDependencies": {
+    "@trace-convenience/trace-core": "workspace:*",
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

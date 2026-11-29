@@ -10,4 +10,4 @@
 
 The guides describe the project as it is now. The decision records keep the history: each one captures a choice, the context it was made in and what it costs.
 
-Package-level notes live next to the code, for example [`packages/trace-core/README.md`](../packages/trace-core/README.md).
+Package-level notes live next to the code: [`packages/trace-core/README.md`](../packages/trace-core/README.md) and [`packages/cli/README.md`](../packages/cli/README.md), which covers the command line.

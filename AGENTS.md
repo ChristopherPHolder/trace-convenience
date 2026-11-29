@@ -38,6 +38,7 @@ A browser app that turns a Chrome DevTools performance trace into images: a film
 | --------------------- | -------------------------------------------------------------------------------- |
 | `apps/web`            | Angular app: upload, film strip, flame chart and their exports                   |
 | `packages/trace-core` | Framework-agnostic trace parsing and chart layout. No Angular, DOM or Node APIs. |
+| `packages/cli`        | `trace-convenience` CLI: film strips and comparisons in Node, from `trace-core`  |
 
 Read these before you change how something works:
 
@@ -78,4 +79,4 @@ Use a component from `apps/web/src/app/design-system` before writing new button 
 
 ## Tests
 
-Specs sit next to the code as `*.spec.ts`. `apps/web` specs use Vitest globals and `TestBed`. `packages/trace-core` specs import from `vite-plus/test`.
+Specs sit next to the code as `*.spec.ts`. `apps/web` specs use Vitest globals and `TestBed`. `packages/trace-core` and `packages/cli` specs import from `vite-plus/test`.

@@ -20,19 +20,20 @@ vp install
 
 Run these from the repo root.
 
-| Command                  | What it does                                                             |
-| ------------------------ | ------------------------------------------------------------------------ |
-| `vp run dev`             | Dev server for the web app at http://localhost:5173                      |
-| `vp check`               | Format check, lint and type check                                        |
-| `vp check --fix`         | Same, and fixes what it can                                              |
-| `vp test`                | Runs every package's tests. In a terminal it watches for changes.        |
-| `vp test film-strip`     | Runs the test files whose path matches `film-strip`                      |
-| `vp test --coverage`     | Tests with a coverage report                                             |
-| `vp run trace-core#test` | One package's tests, run once                                            |
-| `vp run -r build`        | Builds every package                                                     |
-| `vp run web#build`       | Production build of the app into `apps/web/dist`                         |
-| `vp run web#preview`     | Serves that build at http://localhost:4173/trace-convenience/            |
-| `vp run ready`           | Everything CI runs: `vp check --deny-warnings`, all tests and all builds |
+| Command                              | What it does                                                             |
+| ------------------------------------ | ------------------------------------------------------------------------ |
+| `vp run dev`                         | Dev server for the web app at http://localhost:5173                      |
+| `vp check`                           | Format check, lint and type check                                        |
+| `vp check --fix`                     | Same, and fixes what it can                                              |
+| `vp test`                            | Runs every package's tests. In a terminal it watches for changes.        |
+| `vp test film-strip`                 | Runs the test files whose path matches `film-strip`                      |
+| `vp test --coverage`                 | Tests with a coverage report                                             |
+| `vp run trace-core#test`             | One package's tests, run once                                            |
+| `vp run -r build`                    | Builds every package                                                     |
+| `vp run web#build`                   | Production build of the app into `apps/web/dist`                         |
+| `vp run web#preview`                 | Serves that build at http://localhost:4173/trace-convenience/            |
+| `vp run ready`                       | Everything CI runs: `vp check --deny-warnings`, all tests and all builds |
+| `vpx packages/cli/src/cli.ts --help` | Runs the CLI from source                                                 |
 
 `vp <name>` is a built-in Vite+ command. `vp run <name>` runs a `package.json` script, and `vp run <package>#<script>` runs one package's script. Task results are cached, so an unchanged task is skipped.
 
@@ -58,7 +59,8 @@ Beyond what lint checks: keep state in signals, derive with `computed`, use `inp
 Specs live next to the code as `*.spec.ts`.
 
 - **`apps/web`** runs in jsdom with Vitest globals on, because Angular's `TestBed` registers its teardown on the global `beforeEach` and `afterEach`. `src/test-setup.ts` loads zone.js and initialises the test environment.
-- **`packages/trace-core`** imports `describe`, `it` and `expect` from `vite-plus/test` and needs no DOM.
+- **`packages/trace-core`** imports `describe`, `it` and `expect` from `vite-plus/test` and needs no DOM. Painters are tested with a context that records the calls.
+- **`packages/cli`** imports from `vite-plus/test` too. Its specs write small traces with real PNG screenshots to a temporary directory and run `main` on them.
 
 ## Dependencies
 
@@ -137,6 +139,10 @@ An agent connected through [Chrome DevTools MCP](https://github.com/ChromeDevToo
 2. Record the page loading in the DevTools Performance panel, with **Screenshots** on, 4× CPU slowdown and a slow 4G network, so the film strip shows the page building up.
 3. Save only the events, without Chrome's `metadata` block, which describes your machine: `node -e 'const fs=require("fs");const t=JSON.parse(fs.readFileSync(process.argv[1]));fs.writeFileSync(process.argv[2],JSON.stringify({traceEvents:t.traceEvents}))' Trace.json apps/web/public/sample-trace.json`
 4. Keep it under about 1 MB gzipped. The formatter skips the file, so it stays as Chrome wrote it.
+
+### Change how an export looks
+
+Exports are painted in `packages/trace-core/src/paint`, so the web app and the CLI stay the same. Change the painter and its spec there. Use only the Canvas 2D calls in `PaintContext`; add one to the interface if you need it. See [ADR 0015](adr/0015-paint-exports-in-trace-core.md).
 
 ### Record a decision
 

@@ -54,10 +54,11 @@ vp run dev   # http://localhost:5173
 
 A pnpm workspace managed by Vite+:
 
-| Package                                                                        | What it is                                                                                    |
-| ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
-| [`apps/web`](apps/web)                                                         | The Angular app: upload, film strip, flame chart and export                                   |
-| [`packages/trace-core`](packages/trace-core) (`@trace-convenience/trace-core`) | Framework-agnostic trace parsing and chart layout, shared with the planned CLI and MCP server |
+| Package                                                                        | What it is                                                                           |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
+| [`apps/web`](apps/web)                                                         | The Angular app: upload, film strip, flame chart, comparison and export              |
+| [`packages/trace-core`](packages/trace-core) (`@trace-convenience/trace-core`) | Framework-agnostic trace parsing, layout and painting, shared by the app and the CLI |
+| [`packages/cli`](packages/cli) (`@trace-convenience/cli`)                      | `trace-convenience`: film strips and comparisons from the command line, in Node      |
 
 ## Documentation
 
