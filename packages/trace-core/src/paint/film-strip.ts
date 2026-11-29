@@ -1,5 +1,5 @@
 import type { FilmStripFrame } from "../film-strip";
-import type { FilmStripMarker } from "../markers";
+import { estimateLabelWidth, stackLabels, type FilmStripMarker } from "../markers";
 import {
   PAINT_FONT,
   PAINT_THEMES,
@@ -26,6 +26,8 @@ type Frame = Pick<FilmStripFrame, "relativeTime">;
 
 const MARKER_ROW = 20;
 const GIF_MARKER_ROW = 36;
+const GIF_MARGIN = 24;
+const GIF_LABEL_FONT_SIZE = 20;
 
 function laneCount(markers: readonly FilmStripMarker[]): number {
   return markers.reduce((lanes, marker) => Math.max(lanes, marker.lane + 1), 0);
@@ -115,11 +117,23 @@ function frameLayout(images: readonly PaintImage[], options: FilmStripPaintOptio
     first && first.height > 0 ? Math.round((imageHeight * first.width) / first.height) : 0;
   const textHeight = (options.showTimestamps ?? true) ? 60 : 0;
   const markers = options.markers ?? [];
-  const timelineHeight = markers.length > 0 ? 24 + laneCount(markers) * GIF_MARKER_ROW : 0;
+  // The timeline squeezes the whole strip into one frame's width, so its
+  // label rows are worked out at that scale, not taken from the strip's.
+  const span = Math.max(1, images.length - 1);
+  const xAt = (position: number) => GIF_MARGIN + (position / span) * (width - GIF_MARGIN * 2);
+  const lanes = stackLabels(
+    markers.map((marker) => ({
+      x: xAt(marker.position),
+      width: estimateLabelWidth(`${marker.label} · ${marker.time}`, GIF_LABEL_FONT_SIZE),
+    })),
+  );
+  const timelineHeight = markers.length > 0 ? 24 + (Math.max(...lanes) + 1) * GIF_MARKER_ROW : 0;
   return {
     imageHeight,
     textHeight,
     timelineHeight,
+    xAt,
+    lanes,
     width,
     height: imageHeight + textHeight + timelineHeight,
   };
@@ -164,27 +178,26 @@ export function paintFilmStripFrame<Image extends PaintImage>(
   const markers = options.markers ?? [];
   if (markers.length === 0) return;
 
-  const margin = 24;
-  const span = Math.max(1, frames.length - 1);
-  const xAt = (position: number) => margin + (position / span) * (width - margin * 2);
+  const { xAt, lanes } = layout;
+  const margin = GIF_MARGIN;
   const timelineTop = imageHeight + layout.textHeight;
   const trackY = timelineTop + layout.timelineHeight - 16;
 
   ctx.fillStyle = colors.rule;
   ctx.fillRect(margin, trackY - 2, width - margin * 2, 4);
-  for (const marker of markers) {
+  markers.forEach((marker, markerIndex) => {
     const x = xAt(marker.position);
-    const top = timelineTop + 6 + marker.lane * GIF_MARKER_ROW;
+    const top = timelineTop + 6 + lanes[markerIndex] * GIF_MARKER_ROW;
     ctx.fillStyle = colors.marker;
     ctx.fillRect(x - 2, top, 4, trackY + 6 - top);
     drawChip(ctx, `${marker.label} · ${marker.time}`, x, top, {
       height: 30,
-      fontSize: 20,
+      fontSize: GIF_LABEL_FONT_SIZE,
       maxX: width,
       background: colors.marker,
       color: colors.markerText,
     });
-  }
+  });
   ctx.fillStyle = colors.text;
   ctx.beginPath();
   ctx.arc(xAt(index), trackY, 8, 0, Math.PI * 2);

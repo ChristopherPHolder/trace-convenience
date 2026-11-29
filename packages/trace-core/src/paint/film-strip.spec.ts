@@ -82,6 +82,19 @@ describe("paintFilmStripFrame", () => {
     });
   });
 
+  it("stacks labels that would overlap on the squeezed timeline", () => {
+    // Two markers a frame apart sit on one row of the strip, but only 11 px
+    // apart on a 200 px timeline for 31 frames.
+    const many = Array.from({ length: 31 }, (_, i) => ({ relativeTime: `${i}` }));
+    const manyImages = many.map(() => ({ width: 100, height: 200 }));
+    const close = [
+      { ...marker, label: "FCP", position: 10, lane: 0 },
+      { ...marker, label: "LCP", position: 12, lane: 0 },
+    ];
+
+    expect(measureFilmStripFrame(manyImages, { markers: close }).height).toBe(460 + 24 + 2 * 36);
+  });
+
   it("draws one frame, its time and where it is on the timeline", () => {
     const { ctx, calls, texts } = recorder();
 
