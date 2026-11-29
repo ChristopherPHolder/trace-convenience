@@ -2,8 +2,9 @@
 
 Framework-agnostic trace logic shared by every Trace Convenience front end (web today, CLI and MCP next).
 
-- `parseTrace(json)` extracts screenshots and timing metadata from a Chrome DevTools trace.
-- `selectFilmStripFrames(screenshots, options)` picks film-strip frames with an optional time window and fixed-interval sampling.
+- `parseTrace(json)` extracts screenshots, timing metadata and the moments a strip can start or end at (navigation start, first input, user timing marks, LCP, layout shifts) from a Chrome DevTools trace.
+- `resolveFilmStripRange(trace, { start, end })` turns start and end anchors such as `navigation-start` or `mark:done` into trace timestamps. `parseStartAnchor` and `parseEndAnchor` read them from text.
+- `selectFilmStripFrames(screenshots, options)` picks film-strip frames with an optional window and fixed-interval sampling.
 - Helpers: `toDataUri`, `mimeTypeOf`, `formatTimestamp`, `getTimeDelta`, `screenshotSpanMs`.
 - `parseFlameChart(json)` builds the main thread's flame chart: the trace events DevTools draws, with the JavaScript frames of the CPU profile nested inside them.
 - `layoutFlameChart(chart, options)` places the bars of a time range, and `renderFlameChartSvg(layout)` draws them as a standalone SVG.

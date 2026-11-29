@@ -1,4 +1,10 @@
 import { Injectable, signal } from "@angular/core";
+import {
+  FIRST_SCREENSHOT,
+  LAST_SCREENSHOT,
+  type EndAnchor,
+  type StartAnchor,
+} from "@trace-convenience/trace-core";
 
 export interface FilmStripSettings {
   exportImageHeight: number;
@@ -6,9 +12,8 @@ export interface FilmStripSettings {
   exportShowTimestamps: boolean;
   useIntervalFiltering: boolean;
   minIntervalMs: number;
-  useTimeRangeFilter: boolean;
-  startTimeMs: number;
-  endTimeMs: number;
+  start: StartAnchor;
+  end: EndAnchor;
 }
 
 @Injectable({
@@ -21,10 +26,8 @@ export class FilmStripSettingsService {
   private readonly _exportShowTimestamps = signal<boolean>(true);
   private readonly _useIntervalFiltering = signal<boolean>(true);
   private readonly _minIntervalMs = signal<number>(100);
-  private readonly _useTimeRangeFilter = signal<boolean>(false);
-  private readonly _startTimeMs = signal<number>(0);
-  private readonly _endTimeMs = signal<number>(0);
-  private readonly _maxTimeMs = signal<number>(0);
+  private readonly _start = signal<StartAnchor>(FIRST_SCREENSHOT);
+  private readonly _end = signal<EndAnchor>(LAST_SCREENSHOT);
   private readonly _isOpen = signal<boolean>(false);
 
   // Public readonly signals
@@ -33,10 +36,10 @@ export class FilmStripSettingsService {
   readonly exportShowTimestamps = this._exportShowTimestamps.asReadonly();
   readonly useIntervalFiltering = this._useIntervalFiltering.asReadonly();
   readonly minIntervalMs = this._minIntervalMs.asReadonly();
-  readonly useTimeRangeFilter = this._useTimeRangeFilter.asReadonly();
-  readonly startTimeMs = this._startTimeMs.asReadonly();
-  readonly endTimeMs = this._endTimeMs.asReadonly();
-  readonly maxTimeMs = this._maxTimeMs.asReadonly();
+  /** What the strip starts at. Frame times count from it. */
+  readonly start = this._start.asReadonly();
+  /** What the strip ends at. */
+  readonly end = this._end.asReadonly();
   readonly isOpen = this._isOpen.asReadonly();
 
   // Methods to update settings
@@ -60,24 +63,12 @@ export class FilmStripSettingsService {
     this._minIntervalMs.set(value);
   }
 
-  setUseTimeRangeFilter(value: boolean): void {
-    this._useTimeRangeFilter.set(value);
+  setStart(value: StartAnchor): void {
+    this._start.set(value);
   }
 
-  setStartTimeMs(value: number): void {
-    this._startTimeMs.set(value);
-  }
-
-  setEndTimeMs(value: number): void {
-    this._endTimeMs.set(value);
-  }
-
-  setMaxTimeMs(value: number): void {
-    this._maxTimeMs.set(value);
-    // Initialize end time to max time if it's not set or exceeds max
-    if (this._endTimeMs() === 0 || this._endTimeMs() > value) {
-      this._endTimeMs.set(value);
-    }
+  setEnd(value: EndAnchor): void {
+    this._end.set(value);
   }
 
   // Methods to control dialog visibility
@@ -101,9 +92,8 @@ export class FilmStripSettingsService {
       exportShowTimestamps: this._exportShowTimestamps(),
       useIntervalFiltering: this._useIntervalFiltering(),
       minIntervalMs: this._minIntervalMs(),
-      useTimeRangeFilter: this._useTimeRangeFilter(),
-      startTimeMs: this._startTimeMs(),
-      endTimeMs: this._endTimeMs(),
+      start: this._start(),
+      end: this._end(),
     };
   }
 }

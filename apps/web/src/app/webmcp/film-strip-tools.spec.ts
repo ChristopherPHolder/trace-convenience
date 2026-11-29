@@ -1,6 +1,11 @@
 import { Injector, provideExperimentalWebMcpTools, type WebMcpToolDescriptor } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { traceFile, traceWithScreenshotsAt } from "../../testing/trace-fixture";
+import {
+  markAt,
+  navigationStartAt,
+  traceFile,
+  traceWithScreenshotsAt,
+} from "../../testing/trace-fixture";
 import {
   FilmStripExportService,
   type FilmStripExport,
@@ -28,8 +33,11 @@ describe("filmStripTools", () => {
     return { error: expect.stringMatching(message) as string };
   }
 
-  function loadTrace(timesMs: number[] = [0, 100, 200, 300, 400]): void {
-    traceService.addFile(traceFile("checkout.json"), traceWithScreenshotsAt(timesMs));
+  function loadTrace(
+    timesMs: number[] = [0, 100, 200, 300, 400],
+    otherEvents: object[] = [],
+  ): void {
+    traceService.addFile(traceFile("checkout.json"), traceWithScreenshotsAt(timesMs, otherEvents));
   }
 
   beforeEach(() => {
@@ -60,11 +68,12 @@ describe("filmStripTools", () => {
         trace: { fileName: "checkout.json", screenshotCount: 5, durationMs: 400 },
         settings: {
           intervalMs: 100,
-          timeRangeEnabled: false,
-          timeRangeStartMs: 0,
-          timeRangeEndMs: 0,
+          start: "first-screenshot",
+          end: "last-screenshot",
           showTimestamps: true,
         },
+        range: { startMs: 0, endMs: 400, unresolved: [] },
+        options: { start: ["first-screenshot"], end: ["last-screenshot"] },
         frames: { count: 5, timesMs: [0, 100, 200, 300, 400], timesTruncated: false },
       });
     });
@@ -124,48 +133,45 @@ describe("filmStripTools", () => {
       expect(settings.minIntervalMs()).toBe(100);
     });
 
-    it("turns the time range on when a bound is set", () => {
+    it("starts and ends the strip at events in the trace", () => {
+      loadTrace([0, 100, 200, 300, 400], [navigationStartAt(-50), markAt("done", 250)]);
+
+      const state = call("update_film_strip_settings", {
+        start: "navigation-start",
+        end: "mark:done",
+      }) as FilmStripState;
+
+      expect(settings.start()).toEqual({ type: "navigation-start" });
+      expect(settings.end()).toEqual({ type: "mark", name: "done" });
+      expect(state.settings).toMatchObject({ start: "navigation-start", end: "mark:done" });
+      expect(state.range).toEqual({ startMs: -50, endMs: 250, unresolved: [] });
+      expect(state.options).toEqual({
+        start: ["first-screenshot", "navigation-start", "mark:done"],
+        end: ["last-screenshot", "mark:done"],
+      });
+      // Counted from the navigation start, up to the first step past the mark.
+      expect(state.frames.timesMs).toEqual([0, 100, 200, 300]);
+    });
+
+    it("takes times for the start and the end", () => {
       loadTrace();
 
       const state = call("update_film_strip_settings", {
-        timeRangeStartMs: 100,
-        timeRangeEndMs: 300,
+        start: "100ms",
+        end: "200ms",
       }) as FilmStripState;
 
-      expect(settings.useTimeRangeFilter()).toBe(true);
-      expect(state.settings).toMatchObject({
-        timeRangeEnabled: true,
-        timeRangeStartMs: 100,
-        timeRangeEndMs: 300,
-      });
-      expect(state.frames.timesMs).toEqual([100, 200, 300]);
+      expect(state.range).toEqual({ startMs: 100, endMs: 300, unresolved: [] });
+      expect(state.frames.timesMs).toEqual([0, 100, 200]);
     });
 
-    it("uses the end of the trace when only the start is set", () => {
+    it("keeps the other end when only one is set", () => {
       loadTrace();
+      call("update_film_strip_settings", { end: "200ms" });
 
-      call("update_film_strip_settings", { timeRangeStartMs: 200 });
+      const state = call("update_film_strip_settings", { start: "100ms" }) as FilmStripState;
 
-      expect(settings.useTimeRangeFilter()).toBe(true);
-      expect((call("get_film_strip_state") as FilmStripState).frames.timesMs).toEqual([
-        200, 300, 400,
-      ]);
-    });
-
-    it("turns the time range off and keeps the window", () => {
-      loadTrace();
-      call("update_film_strip_settings", { timeRangeStartMs: 100, timeRangeEndMs: 300 });
-
-      const state = call("update_film_strip_settings", {
-        timeRangeEnabled: false,
-      }) as FilmStripState;
-
-      expect(state.settings).toMatchObject({
-        timeRangeEnabled: false,
-        timeRangeStartMs: 100,
-        timeRangeEndMs: 300,
-      });
-      expect(state.frames.count).toBe(5);
+      expect(state.settings).toMatchObject({ start: "100ms", end: "200ms" });
     });
 
     it("toggles the timestamps", () => {
@@ -184,9 +190,13 @@ describe("filmStripTools", () => {
       [{ intervalMs: "50" }, /intervalMs must be a whole number/],
       [{ intervalMs: 12.5 }, /intervalMs must be a whole number/],
       [{ showTimestamps: "yes" }, /showTimestamps must be true or false/],
-      [{ timeRangeStartMs: 300, timeRangeEndMs: 100 }, /time range must satisfy/],
-      [{ timeRangeStartMs: -1, timeRangeEndMs: 100 }, /time range must satisfy/],
-      [{ timeRangeEndMs: 401 }, /<= 400/],
+      [{ start: 5 }, /start must be a string/],
+      [{ start: "lcp" }, /Unknown start "lcp"/],
+      [{ end: "soon" }, /Unknown end "soon"/],
+      [{ start: "401ms" }, /from 0ms to 400ms/],
+      [{ end: "0ms" }, /more than 0ms/],
+      [{ start: "navigation-start" }, /no navigation start. It can start at first-screenshot/],
+      [{ end: "mark:done" }, /no mark “done” after the start. It can end at last-screenshot/],
     ])("rejects %j", (input, message) => {
       loadTrace();
 

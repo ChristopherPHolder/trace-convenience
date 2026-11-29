@@ -1,19 +1,27 @@
 import { ComponentFixture, TestBed } from "@angular/core/testing";
 import { FilmStripComponent } from "./film-strip";
-import type { Screenshot } from "@trace-convenience/trace-core";
+import {
+  markAt,
+  navigationStartAt,
+  traceFile,
+  traceWithScreenshotsAt,
+} from "../../../testing/trace-fixture";
 import { FilmStripExportService } from "../../services/film-strip-export.service";
 import { FilmStripSettingsService } from "../../services/film-strip-settings.service";
+import { TraceService } from "../../services/trace.service";
 
 describe("FilmStripComponent", () => {
   let component: FilmStripComponent;
   let fixture: ComponentFixture<FilmStripComponent>;
   let settingsService: FilmStripSettingsService;
+  let traceService: TraceService;
 
-  const mockScreenshots: Screenshot[] = [
-    { timestamp: 1000000, data: "base64data1", format: "jpeg" },
-    { timestamp: 2000000, data: "base64data2", format: "jpeg" },
-    { timestamp: 3000000, data: "base64data3", format: "jpeg" },
-  ];
+  /** Replaces the loaded trace. */
+  function load(trace: unknown): void {
+    traceService.clearAll();
+    traceService.addFile(traceFile(), trace);
+    fixture.detectChanges();
+  }
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
@@ -23,16 +31,12 @@ describe("FilmStripComponent", () => {
     fixture = TestBed.createComponent(FilmStripComponent);
     component = fixture.componentInstance;
     settingsService = TestBed.inject(FilmStripSettingsService);
+    traceService = TestBed.inject(TraceService);
 
     // Disable interval filtering for tests to get predictable results
     settingsService.setUseIntervalFiltering(false);
 
-    // Set required inputs
-    fixture.componentRef.setInput("screenshots", mockScreenshots);
-    fixture.componentRef.setInput("startTime", 0);
-    fixture.componentRef.setInput("endTime", 3000000);
-
-    fixture.detectChanges();
+    load(traceWithScreenshotsAt([0, 1000, 2000]));
   });
 
   it("should create", () => {
@@ -46,8 +50,7 @@ describe("FilmStripComponent", () => {
     });
 
     it("should show empty state when no screenshots", () => {
-      fixture.componentRef.setInput("screenshots", []);
-      fixture.detectChanges();
+      load(traceWithScreenshotsAt([]));
 
       const emptyState = fixture.nativeElement.querySelector(".film-strip-empty");
       expect(emptyState).toBeTruthy();
@@ -175,7 +178,7 @@ describe("FilmStripComponent", () => {
 
     it("should not export an empty strip", async () => {
       const download = vi.spyOn(TestBed.inject(FilmStripExportService), "download");
-      fixture.componentRef.setInput("screenshots", []);
+      load(traceWithScreenshotsAt([]));
 
       await component["onDownload"]();
 
@@ -187,7 +190,7 @@ describe("FilmStripComponent", () => {
     it("should compute hasScreenshots correctly", () => {
       expect(component["hasScreenshots"]()).toBe(true);
 
-      fixture.componentRef.setInput("screenshots", []);
+      load(traceWithScreenshotsAt([]));
       expect(component["hasScreenshots"]()).toBe(false);
     });
 
@@ -258,7 +261,41 @@ describe("FilmStripComponent", () => {
 
     it("should display total duration in header", () => {
       const header = fixture.nativeElement.querySelector(".film-strip-header");
-      expect(header.textContent).toContain("s"); // Contains time unit
+      expect(header.textContent).toContain("2.00s");
+    });
+  });
+
+  describe("start and end", () => {
+    const header = () =>
+      (fixture.nativeElement as HTMLElement).querySelector(".film-strip-header")!.textContent;
+    const notices = () =>
+      Array.from((fixture.nativeElement as HTMLElement).querySelectorAll("pb-notice")).map(
+        (notice) => notice.textContent?.trim(),
+      );
+
+    it("says what 0 ms stands for and how long the strip runs", () => {
+      load(
+        traceWithScreenshotsAt([0, 1000, 2000], [navigationStartAt(-250), markAt("done", 1500)]),
+      );
+      settingsService.setStart({ type: "navigation-start" });
+      settingsService.setEnd({ type: "mark", name: "done" });
+      fixture.detectChanges();
+
+      expect(header()).toContain("0 ms = navigation start");
+      expect(header()).toContain("1.75s");
+      expect(notices()).toEqual([]);
+    });
+
+    it("explains when the trace does not have the chosen events", () => {
+      settingsService.setStart({ type: "first-input" });
+      settingsService.setEnd({ type: "lcp" });
+      fixture.detectChanges();
+
+      expect(notices()).toEqual([
+        "This trace has no first click or tap, so the strip starts at the first screenshot.",
+        "This trace has no last LCP candidate after the start, so the strip ends at the last screenshot.",
+      ]);
+      expect(header()).not.toContain("0 ms =");
     });
   });
 });

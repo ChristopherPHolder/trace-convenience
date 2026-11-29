@@ -1,4 +1,4 @@
-import type { TimeRange } from "../film-strip";
+import type { TimeRange } from "../time";
 import { formatDuration } from "./format";
 import { flameChartDurationMs } from "./parse-flame-chart";
 import { FLAME_CHART_STYLE } from "./style";

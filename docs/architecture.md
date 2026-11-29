@@ -18,8 +18,11 @@ file drop / file picker
 TraceService.addFile(file, json)              apps/web  signal store
         │  parseTrace(json)                   trace-core
         ▼
-ParsedTrace { screenshots, metadata }
-        │  selectFilmStripFrames(screenshots, { timeRange, intervalMs })   trace-core
+ParsedTrace { screenshots, moments, metadata }
+        │  resolveFilmStripRange(trace, { start, end })                trace-core
+        ▼
+FilmStripRange { start, end }                 trace timestamps of the chosen events
+        │  selectFilmStripFrames(screenshots, { window, intervalMs })  trace-core
         ▼
 FilmStripFrame[]                              apps/web  FilmStripService
         │
@@ -62,15 +65,18 @@ FlameChartLayout { bars, ticks, ... }         apps/web  FlameChartService
 
 Source: `packages/trace-core/src`.
 
-| Export                                         | Purpose                                                                                                                                                        |
-| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `parseTrace(traceContent)`                     | Extracts screenshots from an already JSON-decoded trace, sorted by timestamp, with start, end, duration and count. Throws on input that is not a trace object. |
-| `selectFilmStripFrames(screenshots, options?)` | Picks the frames to show. `timeRange` limits them to a window plus one context frame on each side. `intervalMs` re-samples onto a fixed timeline.              |
-| `screenshotSpanMs(screenshots)`                | Time between the first and last screenshot, in milliseconds                                                                                                    |
-| `toDataUri(screenshot)`, `mimeTypeOf(format)`  | Turn a screenshot into something an `<img>` can show                                                                                                           |
-| `formatTimestamp(timestamp, base?)`            | Formats a microsecond timestamp as `123ms` or `1.23s`                                                                                                          |
-| `getTimeDelta(current, previous)`              | Milliseconds between two screenshots                                                                                                                           |
-| `Screenshot`, `ParsedTrace`, `FilmStripFrame`  | The data types. Timestamps are in microseconds, as in the trace. Image data is base64 without a data-URI prefix.                                               |
+| Export                                                                 | Purpose                                                                                                                                                                                                       |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `parseTrace(traceContent)`                                             | Extracts screenshots from an already JSON-decoded trace, sorted by timestamp, with start, end, duration and count, and the `moments` a strip can start or end at. Throws on input that is not a trace object. |
+| `resolveFilmStripRange(trace, options?)`                               | Turns a `start` and an `end` anchor into trace timestamps. Falls back to the first or last screenshot, and says so in `unresolved`, when the trace lacks one.                                                 |
+| `startAnchorsIn(trace)`, `endAnchorsIn(trace)`                         | The anchors a trace has, for a picker                                                                                                                                                                         |
+| `parseStartAnchor`, `parseEndAnchor`, `formatAnchor`, `describeAnchor` | Anchors as text (`navigation-start`, `mark:tap`, `500ms`) and as words for people                                                                                                                             |
+| `selectFilmStripFrames(screenshots, options?)`                         | Picks the frames to show. `window` limits them to two timestamps plus one context frame on each side and sets the origin. `intervalMs` re-samples onto a fixed timeline.                                      |
+| `screenshotSpanMs(screenshots)`                                        | Time between the first and last screenshot, in milliseconds                                                                                                                                                   |
+| `toDataUri(screenshot)`, `mimeTypeOf(format)`                          | Turn a screenshot into something an `<img>` can show                                                                                                                                                          |
+| `formatTimestamp(timestamp, base?)`                                    | Formats a microsecond timestamp as `123ms` or `1.23s`                                                                                                                                                         |
+| `getTimeDelta(current, previous)`                                      | Milliseconds between two screenshots                                                                                                                                                                          |
+| `Screenshot`, `ParsedTrace`, `TraceMoments`, `FilmStripFrame`          | The data types. Timestamps are in microseconds, as in the trace. Image data is base64 without a data-URI prefix.                                                                                              |
 
 The flame chart exports are in `src/flame-chart`:
 
@@ -94,6 +100,17 @@ The flame chart exports are in `src/flame-chart`:
 | `ScreencastFrame`                                                      | `args.dataUri` or `args.data` |
 | `CaptureFrame`                                                         | `args.data`                   |
 
+In the same pass it collects the moments a strip can start or end at. `moments.ts` holds the rules. See [ADR 0012](adr/0012-film-strip-starts-and-ends-at-trace-events.md).
+
+| Moment                | Trace event                                                                                         |
+| --------------------- | --------------------------------------------------------------------------------------------------- |
+| Navigation start      | The main frame's first `navigationStart` with a URL                                                 |
+| Soft navigation start | `SoftNavigationStart`                                                                               |
+| First click or tap    | The earliest `EventDispatch`, or `EventTiming` begin event, of a pointer, mouse, touch or key event |
+| User timing marks     | `blink.user_timing` instant and mark events, without the navigation timing names                    |
+| LCP candidates        | `largestContentfulPaint::Candidate` in the main frame                                               |
+| Layout shifts         | `LayoutShift` in the main frame                                                                     |
+
 The package must run in the browser and in Node, so it uses no Angular, DOM or Node APIs. Two guardrails enforce that:
 
 - Its `tsconfig.json` has `lib: ["es2022"]` and `types: []`, so `document` or `process` fail the type check.
@@ -114,7 +131,7 @@ apps/web/src/
     │   ├── file-upload/                  Drop zone, sample trace, validation, file card; hosts the tools
     │   ├── trace-tools/                  One tab per tool; renders the selected one
     │   ├── film-strip/                   Strip, preview, PNG and GIF export
-    │   ├── film-strip-settings-dialog/   Interval, time range and timestamp settings
+    │   ├── film-strip-settings-dialog/   Interval, start and end, and timestamp settings
     │   └── flame-chart/                  Overview with the range selection, chart, SVG and PNG export
     ├── services/
     │   ├── trace.service.ts              The loaded trace and its parsed data
@@ -131,7 +148,7 @@ apps/web/src/
 
 **State.** Services hold state in Angular signals and expose it read-only. Components derive what they show with `computed`, and use `ChangeDetectionStrategy.OnPush`. See [ADR 0002](adr/0002-angular-signals-and-standalone-components.md).
 
-**Frames.** `FilmStripService` applies the interval and time-range settings to the loaded trace's screenshots. The strip component and the WebMCP tools both go through it, so they always show the same frames.
+**Frames.** `FilmStripService` resolves the start and end settings against the loaded trace and applies them, with the interval, to its screenshots. The strip component and the WebMCP tools both go through it, so they always show the same frames.
 
 **Export.** `FilmStripExportService` draws the frames on a canvas and downloads the result. The PNG is one image with the frames side by side. The GIF is encoded with [gifenc](https://github.com/mattdesl/gifenc), which is loaded with a dynamic `import()` so it stays out of the initial bundle.
 
@@ -145,17 +162,17 @@ apps/web/src/
 
 The app publishes three tools to agents that run in the browser, through [WebMCP](https://webmachinelearning.github.io/webmcp/). See [ADR 0010](adr/0010-webmcp-tools-for-the-film-strip.md).
 
-| Tool                         | What it does                                                 | Returns                                                         |
-| ---------------------------- | ------------------------------------------------------------ | --------------------------------------------------------------- |
-| `get_film_strip_state`       | Reads the loaded trace and the settings                      | File name, screenshot count, duration, settings and frame times |
-| `update_film_strip_settings` | Sets the interval, the time range or whether timestamps show | The state after the change                                      |
-| `export_film_strip`          | Downloads the displayed frames as `png` or `gif`             | File name, frame count and pixel size                           |
+| Tool                         | What it does                                                     | Returns                                                                                                       |
+| ---------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `get_film_strip_state`       | Reads the loaded trace and the settings                          | File name, screenshot count, duration, settings, range, the starts and ends the trace offers, and frame times |
+| `update_film_strip_settings` | Sets the interval, the start, the end or whether timestamps show | The state after the change                                                                                    |
+| `export_film_strip`          | Downloads the displayed frames as `png` or `gif`                 | File name, frame count and pixel size                                                                         |
 
 `app.config.ts` registers them with Angular's `provideExperimentalWebMcpTools`. It registers the tools when the app starts and does nothing in a browser without `document.modelContext`. Each tool's `execute` runs in the app's injection context, so it reads and writes the same services as the UI, and the page updates as the agent works.
 
 A tool that cannot do what it was asked returns `{ error: "..." }` in place of its result. Chrome swaps a thrown error for a generic failure, so a thrown message would never reach the agent.
 
-Times are in milliseconds from the first screenshot, in both input and output. A tool never returns image data.
+`start` and `end` are anchors as text, such as `navigation-start`, `mark:tap` or `1500ms`. Frame times are in milliseconds from the start of the strip; the range is in milliseconds from the first screenshot. A tool never returns image data.
 
 WebMCP is behind a flag in Chrome. See [Try the WebMCP tools](development.md#try-the-webmcp-tools).
 

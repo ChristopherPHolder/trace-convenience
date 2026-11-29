@@ -21,17 +21,22 @@ The tabs under the file choose what to make from the trace: a **Film strip** or 
 
 ## Film strip
 
-The strip shows the captured frames in order. Each frame has its time relative to the start of the strip.
+The strip shows the captured frames in order. Each frame has its time relative to the start of the strip. When the strip starts at an event, the header says what `0 ms` stands for.
 
 **Settings** opens the options that decide which frames appear:
 
-| Setting         | Default    | Effect                                                                                                                               |
-| --------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| Fixed intervals | On, 100 ms | Re-samples the strip onto an even timeline, one frame per interval (10 ms to 2 s), each showing the latest screenshot at that moment |
-| Time range      | Off        | Limits the strip to a start and end time in milliseconds, plus one frame of context on each side                                     |
-| Timestamps      | On         | Shows the time under each frame, in the strip and in both exports                                                                    |
+| Setting         | Default          | Effect                                                                                                                                                                                      |
+| --------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Fixed intervals | On, 100 ms       | Re-samples the strip onto an even timeline, one frame per interval (10 ms to 2 s), each showing the latest screenshot at that moment                                                        |
+| Start at        | First screenshot | Where `0 ms` is and the strip begins: the first screenshot, the navigation start, a soft navigation start, the first click or tap, a user timing mark, or a time after the first screenshot |
+| End at          | Last screenshot  | Where the strip stops: the last screenshot, a time after the start, a user timing mark, the last LCP candidate or the last layout shift                                                     |
+| Timestamps      | On               | Shows the time under each frame, in the strip and in both exports                                                                                                                           |
 
 With fixed intervals off, the strip shows every screenshot at the time Chrome captured it, with the time since the previous frame.
+
+**Start at** and **End at** list only the events the trace contains. The strip keeps one frame of context past each end: the first frame shows the screen at the moment of the start, and the last one shows it once the end has passed. If a trace does not have the chosen event, for example after loading another trace, the strip falls back to the first or last screenshot and says so above the frames.
+
+To start at a tap in your own recording, set a mark when it happens, for example `performance.mark("tap")` in the click handler, and pick it under **Start at**. A mark the page sets once its content is in place makes a good end.
 
 ## Preview
 
@@ -50,7 +55,7 @@ Pick a format next to **Download**:
 - **PNG**: one static image with the visible frames side by side.
 - **GIF**: an animation of the visible frames, 500 ms per frame.
 
-Both exports use the frames currently in the strip, so the interval and time range settings apply to them.
+Both exports use the frames currently in the strip, so the interval, start and end settings apply to them.
 
 ## Flame chart
 
