@@ -135,6 +135,44 @@ describe("layoutComparison", () => {
     });
   });
 
+  it("samples a row with one screenshot on the shared clock", () => {
+    const single = layoutComparison(
+      [{ label: "One", trace: trace(shotsAtMs(500), { navigationStart: at(0) }) }],
+      { intervalMs: 100, start: { type: "navigation-start" } },
+    );
+
+    expect(single.rows[0].frames.map((frame) => frame.relativeTime)).toEqual([
+      "0ms",
+      "100ms",
+      "200ms",
+      "300ms",
+      "400ms",
+      "500ms",
+    ]);
+    expect(single.rows[0].endColumn).toBe(5);
+  });
+
+  it("says when a row falls back, and leaves it out of the comparison", () => {
+    const fallback = layoutComparison(
+      [
+        { label: "Today", trace: today },
+        { label: "No mark", trace: trace(shotsAtMs(0, 100), { navigationStart: at(0) }) },
+        { label: "Cached", trace: cached },
+      ],
+      {
+        intervalMs: 100,
+        start: { type: "navigation-start" },
+        end: { type: "mark", name: "content-stable" },
+      },
+    );
+
+    expect(fallback.rows.map((row) => [row.value, row.verdict])).toEqual([
+      ["content stable 1.70s", "bad"],
+      ["last frame 100ms · no mark “content-stable”", "neutral"],
+      ["content stable 600ms", "good"],
+    ]);
+  });
+
   it("places markers on every row", () => {
     const marked = layoutComparison([{ label: "Today", trace: today }], {
       intervalMs: 500,

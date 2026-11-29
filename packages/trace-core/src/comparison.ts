@@ -1,5 +1,8 @@
 import { selectFilmStripFrames, type FilmStripFrame } from "./film-strip";
 import {
+  describeAnchor,
+  FIRST_SCREENSHOT,
+  LAST_SCREENSHOT,
   resolveFilmStripRange,
   type EndAnchor,
   type FilmStripRange,
@@ -42,9 +45,18 @@ export interface ComparisonRow {
   endColumn: number;
   /** A short name for the end, such as `content stable` or `LCP`. */
   endLabel: string;
-  /** The end label with the time, such as `content stable 1.70s`. */
+  /**
+   * The end label with the time, such as `content stable 1.70s`. When the
+   * trace lacks the start or end, it says so, as in
+   * `last frame 1.20s · no mark “done”`, so an export never passes a fallback
+   * off as the measurement.
+   */
   value: string;
-  /** The fastest rows are good, the slowest bad, the rest and ties neutral. */
+  /**
+   * The fastest rows are good, the slowest bad, the rest and ties neutral. A
+   * row that fell back to its screenshots is neutral and left out of the
+   * comparison, because it measures something else.
+   */
   verdict: ComparisonVerdict;
 }
 
@@ -83,7 +95,8 @@ export function layoutComparison(
 
   const rows = traces.map(({ label, trace }): Omit<ComparisonRow, "verdict"> => {
     const range = resolveFilmStripRange(trace, { start: options.start, end: options.end });
-    const endLabel = shortEndLabel(options.end);
+    const endMissing = range?.unresolved.includes("end") ?? false;
+    const endLabel = shortEndLabel(endMissing ? LAST_SCREENSHOT : options.end);
     if (!range) {
       return {
         label,
@@ -98,6 +111,12 @@ export function layoutComparison(
     }
     const frames = selectFilmStripFrames(trace.screenshots, { window: range, intervalMs });
     const durationMs = (range.end - range.start) / 1000;
+    const missing = [
+      range.unresolved.includes("start")
+        ? `no ${describeAnchor(options.start ?? FIRST_SCREENSHOT)}`
+        : null,
+      endMissing ? `no ${describeAnchor(options.end ?? LAST_SCREENSHOT)}` : null,
+    ].filter((note) => note !== null);
     return {
       label,
       range,
@@ -106,15 +125,17 @@ export function layoutComparison(
       durationMs,
       endColumn: durationMs / intervalMs,
       endLabel,
-      value: `${endLabel} ${formatTimestamp(range.end, range.start)}`,
+      value: [`${endLabel} ${formatTimestamp(range.end, range.start)}`, ...missing].join(" · "),
     };
   });
 
-  const timed = rows.filter((row) => row.range !== null).map((row) => row.durationMs);
+  const comparable = (row: Omit<ComparisonRow, "verdict">) =>
+    row.range !== null && row.range.unresolved.length === 0;
+  const timed = rows.filter(comparable).map((row) => row.durationMs);
   const fastest = Math.min(...timed);
   const slowest = Math.max(...timed);
   const verdictOf = (row: Omit<ComparisonRow, "verdict">): ComparisonVerdict => {
-    if (row.range === null || timed.length < 2 || fastest === slowest) return "neutral";
+    if (!comparable(row) || timed.length < 2 || fastest === slowest) return "neutral";
     if (row.durationMs === fastest) return "good";
     return row.durationMs === slowest ? "bad" : "neutral";
   };
