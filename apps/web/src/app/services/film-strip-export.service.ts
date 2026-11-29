@@ -7,7 +7,7 @@ import {
 } from "@trace-convenience/trace-core";
 import { downloadBlob } from "./download";
 import { loadFrameImages } from "./frame-images";
-import { encodeGif, type GifFrame } from "./gif";
+import { encodeGif } from "./gif";
 import { FilmStripSettingsService } from "./film-strip-settings.service";
 
 export type FilmStripExportFormat = "png" | "gif";
@@ -160,40 +160,25 @@ export class FilmStripExportService {
       markers.length > 0 ? 24 + (Math.max(...gifLanes) + 1) * GIF_MARKER_ROW : 0;
     const canvasHeight = maxImageHeight + textHeight + timelineHeight;
 
-    const gifFrames: GifFrame[] = [];
+    // One canvas, drawn and read for each frame in turn.
+    const canvas = document.createElement("canvas");
+    canvas.width = scaledWidth;
+    canvas.height = canvasHeight;
+    const ctx = canvas.getContext("2d", { alpha: false, willReadFrequently: true });
+    if (!ctx) throw new Error("This browser cannot draw on a 2D canvas.");
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
 
-    // Pre-render all frames and collect image data
-    for (let i = 0; i < images.length; i++) {
-      const img = images[i];
-      const frame = frames[i];
-
-      // Create canvas for this frame
-      const canvas = document.createElement("canvas");
-      canvas.width = scaledWidth;
-      canvas.height = canvasHeight;
-      const ctx = canvas.getContext("2d", {
-        alpha: false,
-        willReadFrequently: true,
-      });
-      if (!ctx) continue;
-
-      // Enable image smoothing for better quality
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = "high";
-
-      // Fill background
+    const render = (i: number): Uint8ClampedArray => {
       ctx.fillStyle = "#ffffff";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(images[i], 0, 0, scaledWidth, maxImageHeight);
 
-      // Draw image with high quality scaling
-      ctx.drawImage(img, 0, 0, scaledWidth, maxImageHeight);
-
-      // Draw timestamp if enabled
       if (showTimestamps) {
         ctx.fillStyle = "#1f2937";
         ctx.font = "bold 24px sans-serif";
         ctx.textAlign = "center";
-        ctx.fillText(frame.relativeTime, scaledWidth / 2, maxImageHeight + 40);
+        ctx.fillText(frames[i].relativeTime, scaledWidth / 2, maxImageHeight + 40);
       }
 
       if (markers.length > 0) {
@@ -203,23 +188,21 @@ export class FilmStripExportService {
           height: timelineHeight,
         });
       }
+      return ctx.getImageData(0, 0, scaledWidth, canvasHeight).data;
+    };
 
-      gifFrames.push({
-        data: ctx.getImageData(0, 0, scaledWidth, canvasHeight).data,
-        width: scaledWidth,
-        height: canvasHeight,
-        delayMs: GIF_FRAME_DELAY_MS,
-      });
-    }
-
-    if (gifFrames.length === 0) throw new Error("This browser cannot draw on a 2D canvas.");
-
-    const blob = await encodeGif(gifFrames);
+    const blob = await encodeGif({
+      width: scaledWidth,
+      height: canvasHeight,
+      count: frames.length,
+      render,
+      delayMs: () => GIF_FRAME_DELAY_MS,
+    });
 
     return {
       fileName: save(blob, "gif"),
       format: "gif",
-      frameCount: gifFrames.length,
+      frameCount: frames.length,
       width: scaledWidth,
       height: canvasHeight,
     };

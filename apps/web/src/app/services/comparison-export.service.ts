@@ -9,7 +9,7 @@ import {
 import { ComparisonService } from "./comparison.service";
 import { downloadBlob } from "./download";
 import { loadFrameImages } from "./frame-images";
-import { encodeGif, type GifFrame } from "./gif";
+import { encodeGif } from "./gif";
 
 export type ComparisonExportFormat = "png" | "gif";
 
@@ -59,16 +59,16 @@ export class ComparisonExportService {
 
     const size = measureComparisonFrame(layout, images, options);
     const ctx = context(size.width, size.height);
-    const frames: GifFrame[] = [];
-    for (let column = 0; column < layout.columns; column++) {
-      paintComparisonFrame<HTMLImageElement>(ctx, layout, images, column, options);
-      frames.push({
-        data: ctx.getImageData(0, 0, size.width, size.height).data,
-        ...size,
-        delayMs: delayFor(layout, column),
-      });
-    }
-    return { fileName: save(await encodeGif(frames), "gif"), format, ...size };
+    const blob = await encodeGif({
+      ...size,
+      count: layout.columns,
+      render: (column) => {
+        paintComparisonFrame<HTMLImageElement>(ctx, layout, images, column, options);
+        return ctx.getImageData(0, 0, size.width, size.height).data;
+      },
+      delayMs: (column) => delayFor(layout, column),
+    });
+    return { fileName: save(blob, "gif"), format, ...size };
   }
 }
 
