@@ -2,11 +2,12 @@ import { Injectable, inject } from "@angular/core";
 import {
   estimateLabelWidth,
   stackLabels,
-  toDataUri,
   type FilmStripFrame,
   type FilmStripMarker,
 } from "@trace-convenience/trace-core";
 import { downloadBlob } from "./download";
+import { loadFrameImages } from "./frame-images";
+import { encodeGif, type GifFrame } from "./gif";
 import { FilmStripSettingsService } from "./film-strip-settings.service";
 
 export type FilmStripExportFormat = "png" | "gif";
@@ -71,7 +72,7 @@ export class FilmStripExportService {
     const markerRow = 20;
     const markerHeight = laneCount(markers) * markerRow;
 
-    const images = await loadImages(frames);
+    const images = await loadFrameImages(frames);
 
     // Calculate total width and set canvas size
     let totalWidth = 0;
@@ -139,15 +140,12 @@ export class FilmStripExportService {
     frames: readonly FilmStripFrame[],
     markers: readonly FilmStripMarker[],
   ): Promise<FilmStripExport> {
-    // gifenc is only needed here, so it stays out of the initial bundle.
-    const { GIFEncoder, quantize, applyPalette } = await import("gifenc");
-
     const settings = this.settingsService.getSettings();
     const showTimestamps = settings.exportShowTimestamps;
     // Use higher resolution for better quality (2x the export height)
     const maxImageHeight = settings.exportImageHeight * 2;
 
-    const images = await loadImages(frames);
+    const images = await loadFrameImages(frames);
 
     // Use first image to determine dimensions
     const firstImg = images[0];
@@ -162,12 +160,7 @@ export class FilmStripExportService {
       markers.length > 0 ? 24 + (Math.max(...gifLanes) + 1) * GIF_MARKER_ROW : 0;
     const canvasHeight = maxImageHeight + textHeight + timelineHeight;
 
-    // Create GIF encoder
-    const gif = GIFEncoder();
-
-    // Create a global palette from all frames for better color consistency
-    const allImageData: Uint8ClampedArray[] = [];
-    const frameCanvases: HTMLCanvasElement[] = [];
+    const gifFrames: GifFrame[] = [];
 
     // Pre-render all frames and collect image data
     for (let i = 0; i < images.length; i++) {
@@ -211,49 +204,22 @@ export class FilmStripExportService {
         });
       }
 
-      // Store canvas and collect image data
-      frameCanvases.push(canvas);
-      const imageData = ctx.getImageData(0, 0, scaledWidth, canvasHeight);
-      allImageData.push(imageData.data);
-    }
-
-    if (frameCanvases.length === 0) throw new Error("This browser cannot draw on a 2D canvas.");
-
-    // Create a global palette from all frames for consistent colors
-    const combinedData = new Uint8ClampedArray(
-      allImageData.reduce((acc, data) => acc + data.length, 0),
-    );
-    let offset = 0;
-    for (const data of allImageData) {
-      combinedData.set(data, offset);
-      offset += data.length;
-    }
-    const globalPalette = quantize(combinedData, 256, { format: "rgb444" });
-
-    // Process each frame with the global palette
-    for (const canvas of frameCanvases) {
-      const ctx = canvas.getContext("2d");
-      if (!ctx) continue;
-
-      const imageData = ctx.getImageData(0, 0, scaledWidth, canvasHeight);
-      const index = applyPalette(imageData.data, globalPalette);
-
-      gif.writeFrame(index, scaledWidth, canvasHeight, {
-        palette: globalPalette,
-        delay: GIF_FRAME_DELAY_MS,
+      gifFrames.push({
+        data: ctx.getImageData(0, 0, scaledWidth, canvasHeight).data,
+        width: scaledWidth,
+        height: canvasHeight,
+        delayMs: GIF_FRAME_DELAY_MS,
       });
     }
 
-    // Finish encoding
-    gif.finish();
+    if (gifFrames.length === 0) throw new Error("This browser cannot draw on a 2D canvas.");
 
-    // Convert to proper Uint8Array for Blob
-    const blob = new Blob([new Uint8Array(gif.bytes())], { type: "image/gif" });
+    const blob = await encodeGif(gifFrames);
 
     return {
       fileName: save(blob, "gif"),
       format: "gif",
-      frameCount: frameCanvases.length,
+      frameCount: gifFrames.length,
       width: scaledWidth,
       height: canvasHeight,
     };
@@ -360,21 +326,6 @@ function drawGifTimeline(
   ctx.beginPath();
   ctx.arc(xAt(frameIndex), trackY, 8, 0, Math.PI * 2);
   ctx.fill();
-}
-
-function loadImages(frames: readonly FilmStripFrame[]): Promise<HTMLImageElement[]> {
-  return Promise.all(
-    frames.map(
-      (frame) =>
-        new Promise<HTMLImageElement>((resolve, reject) => {
-          const img = new Image();
-          img.onload = () => resolve(img);
-          img.onerror = () =>
-            reject(new Error(`Could not load the frame at ${frame.relativeTime}.`));
-          img.src = toDataUri(frame);
-        }),
-    ),
-  );
 }
 
 /** Saves `blob` and returns the file name it used. */

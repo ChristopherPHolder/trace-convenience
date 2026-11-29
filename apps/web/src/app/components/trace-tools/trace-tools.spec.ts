@@ -26,7 +26,11 @@ describe("TraceToolsComponent", () => {
   });
 
   it("has a tab for each tool", () => {
-    expect(tabs().map((tab) => tab.textContent?.trim())).toEqual(["Film strip", "Flame chart"]);
+    expect(tabs().map((tab) => tab.textContent?.trim())).toEqual([
+      "Film strip",
+      "Flame chart",
+      "Compare",
+    ]);
   });
 
   it("opens on the film strip", () => {
@@ -55,7 +59,7 @@ describe("TraceToolsComponent", () => {
   });
 
   it("keeps only the selected tab in the tab order", () => {
-    expect(tabs().map((tab) => tab.getAttribute("tabindex"))).toEqual(["0", "-1"]);
+    expect(tabs().map((tab) => tab.getAttribute("tabindex"))).toEqual(["0", "-1", "-1"]);
   });
 
   it("moves between the tabs with the arrow keys, Home and End", () => {
@@ -64,15 +68,25 @@ describe("TraceToolsComponent", () => {
     expect(document.activeElement).toBe(tabs()[1]);
 
     press("ArrowRight");
+    expect(selectedTab()?.textContent?.trim()).toBe("Compare");
+
+    press("ArrowRight");
     expect(selectedTab()?.textContent?.trim()).toBe("Film strip");
 
     press("End");
-    expect(selectedTab()?.textContent?.trim()).toBe("Flame chart");
+    expect(selectedTab()?.textContent?.trim()).toBe("Compare");
 
     press("Home");
     expect(selectedTab()?.textContent?.trim()).toBe("Film strip");
 
     press("ArrowLeft");
-    expect(selectedTab()?.textContent?.trim()).toBe("Flame chart");
+    expect(selectedTab()?.textContent?.trim()).toBe("Compare");
+  });
+
+  it("shows the comparison when its tab is chosen", () => {
+    tabs()[2].click();
+    fixture.detectChanges();
+
+    expect(element.querySelector("app-trace-comparison")).not.toBeNull();
   });
 });

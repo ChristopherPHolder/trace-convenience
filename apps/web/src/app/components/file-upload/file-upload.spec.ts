@@ -409,7 +409,11 @@ describe("FileUploadComponent", () => {
       fixture.detectChanges();
 
       const tabs = Array.from(compiled.querySelectorAll('app-trace-tools [role="tab"]'));
-      expect(tabs.map((tab) => tab.textContent?.trim())).toEqual(["Film strip", "Flame chart"]);
+      expect(tabs.map((tab) => tab.textContent?.trim())).toEqual([
+        "Film strip",
+        "Flame chart",
+        "Compare",
+      ]);
     });
 
     it("should not show files section when no files are uploaded", () => {

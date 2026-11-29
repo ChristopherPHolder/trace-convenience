@@ -1,0 +1,29 @@
+<label class="anchor-label" [for]="idPrefix() + '-anchor'">{{ label() }}</label>
+<select [id]="idPrefix() + '-anchor'" class="pb-input" (change)="onTypeChange($event)">
+  @for (choice of choices(); track choice.value) {
+  <option [value]="choice.value" [selected]="choice.value === anchor().type">
+    {{ choice.label }}
+  </option>
+  }
+</select>
+
+@switch (anchor().type) { @case ("mark") {
+<label class="anchor-label" [for]="idPrefix() + '-mark'">Mark</label>
+<select [id]="idPrefix() + '-mark'" class="pb-input" (change)="onMarkChange($event)">
+  @for (name of markNames(); track name) {
+  <option [value]="name" [selected]="name === markName()">{{ name }}</option>
+  }
+</select>
+} @case ("time") {
+<label class="anchor-label" [for]="idPrefix() + '-time'">{{ timeLabel() }}</label>
+<input
+  [id]="idPrefix() + '-time'"
+  type="number"
+  class="pb-input text-tabular"
+  [value]="timeMs()"
+  (input)="onTimeChange($event)"
+  [min]="minTimeMs()"
+  [attr.max]="maxTimeMs()"
+  step="1"
+/>
+} }

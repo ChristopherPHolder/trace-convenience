@@ -80,68 +80,25 @@
         </div>
 
         <div class="setting-detail">
-          <label class="setting-label" for="start-anchor">Start at</label>
-          <select id="start-anchor" class="pb-input" (change)="onStartTypeChange($event)">
-            @for (choice of startChoices(); track choice.value) {
-            <option [value]="choice.value" [selected]="choice.value === start().type">
-              {{ choice.label }}
-            </option>
-            }
-          </select>
-
-          @switch (start().type) { @case ("mark") {
-          <label class="setting-label" for="start-mark">Mark</label>
-          <select id="start-mark" class="pb-input" (change)="onStartMarkChange($event)">
-            @for (name of startMarkChoices(); track name) {
-            <option [value]="name" [selected]="startMark() === name">{{ name }}</option>
-            }
-          </select>
-          } @case ("time") {
-          <label class="setting-label" for="start-time-input"
-            >Time after the first screenshot (ms)</label
-          >
-          <input
-            id="start-time-input"
-            type="number"
-            class="pb-input text-tabular"
-            [value]="startTimeMs()"
-            (input)="onStartTimeChange($event)"
-            min="0"
-            [max]="maxStartMs()"
-            step="1"
+          <app-anchor-picker
+            kind="start"
+            idPrefix="start"
+            [anchor]="start()"
+            [available]="startAnchors()"
+            [maxTimeMs]="maxStartMs()"
+            (anchorChange)="onStartChange($event)"
           />
-          } }
         </div>
 
         <div class="setting-detail">
-          <label class="setting-label" for="end-anchor">End at</label>
-          <select id="end-anchor" class="pb-input" (change)="onEndTypeChange($event)">
-            @for (choice of endChoices(); track choice.value) {
-            <option [value]="choice.value" [selected]="choice.value === end().type">
-              {{ choice.label }}
-            </option>
-            }
-          </select>
-
-          @switch (end().type) { @case ("mark") {
-          <label class="setting-label" for="end-mark">Mark</label>
-          <select id="end-mark" class="pb-input" (change)="onEndMarkChange($event)">
-            @for (name of endMarkChoices(); track name) {
-            <option [value]="name" [selected]="endMark() === name">{{ name }}</option>
-            }
-          </select>
-          } @case ("time") {
-          <label class="setting-label" for="end-time-input">Time after the start (ms)</label>
-          <input
-            id="end-time-input"
-            type="number"
-            class="pb-input text-tabular"
-            [value]="endTimeMs()"
-            (input)="onEndTimeChange($event)"
-            min="1"
-            step="1"
+          <app-anchor-picker
+            kind="end"
+            idPrefix="end"
+            [anchor]="end()"
+            [available]="endAnchors()"
+            [defaultTimeMs]="stripLengthMs()"
+            (anchorChange)="onEndChange($event)"
           />
-          } }
           <span pbDescription
             >The strip keeps one frame past each end, to show the screen at that moment</span
           >

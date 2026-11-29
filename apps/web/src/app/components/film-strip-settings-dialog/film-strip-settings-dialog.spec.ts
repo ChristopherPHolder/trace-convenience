@@ -77,7 +77,7 @@ describe("FilmStripSettingsDialogComponent", () => {
     choose("end-anchor", "time");
 
     expect(settings.end()).toEqual({ type: "time", ms: 340 });
-    const input = element.querySelector<HTMLInputElement>("#end-time-input")!;
+    const input = element.querySelector<HTMLInputElement>("#end-time")!;
     input.value = "120";
     input.dispatchEvent(new Event("input"));
     expect(settings.end()).toEqual({ type: "time", ms: 120 });

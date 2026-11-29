@@ -36,6 +36,27 @@ FilmStripMarker[] { position, lane, ... }     placed between the frames
 
 Everything runs in the browser. There is no backend and no persistence. See [ADR 0001](adr/0001-process-traces-in-the-browser.md).
 
+## From traces to a comparison
+
+The **Compare** tab puts two to four traces on one clock. It starts with the loaded trace; the others are added in the tab and kept apart from it.
+
+```
+the loaded trace + files added in the tab     apps/web  ComparisonService
+        │  parseTrace(json) for each          trace-core
+        ▼
+ComparisonTrace[] { label, trace }
+        │  layoutComparison(traces, { intervalMs, start, end })   trace-core
+        ▼
+ComparisonLayout { rows, columns, ticks }     each row: frames, end column, value, verdict
+        │
+        ├─ rendered as rows of cells on one axis              TraceComparisonComponent
+        └─ paintComparison / paintComparisonFrame  trace-core, on a canvas
+                ├─ downloaded as the PNG                      ComparisonExportService
+                └─ one GIF frame per column                   ComparisonExportService
+```
+
+See [ADR 0014](adr/0014-compare-traces-as-rows-on-one-clock.md) for the layout and [ADR 0015](adr/0015-paint-exports-in-trace-core.md) for the painters.
+
 ## From trace file to flame chart
 
 The flame chart reads the same loaded file, the first time its tab is opened.
@@ -134,13 +155,19 @@ apps/web/src/
     │   ├── file-upload/                  Drop zone, sample trace, validation, file card; hosts the tools
     │   ├── trace-tools/                  One tab per tool; renders the selected one
     │   ├── film-strip/                   Strip, preview, PNG and GIF export
-    │   ├── film-strip-settings-dialog/   Interval, start and end, and timestamp settings
+    │   ├── film-strip-settings-dialog/   Interval, start and end, markers and timestamp settings
+    │   ├── anchor-picker/                Start at / End at, shared by the dialog and the comparison
+    │   ├── trace-comparison/             Two to four traces as rows on one clock, PNG and GIF export
     │   └── flame-chart/                  Overview with the range selection, chart, SVG and PNG export
     ├── services/
     │   ├── trace.service.ts              The loaded trace and its parsed data
     │   ├── film-strip-settings.service.ts   Settings shared by the strip and the dialog
     │   ├── film-strip.service.ts         The frames the settings select
     │   ├── film-strip-export.service.ts  PNG and GIF download
+    │   ├── comparison.service.ts         The compared traces, their headings and the comparison settings
+    │   ├── comparison-export.service.ts  Comparison PNG and GIF, painted by trace-core
+    │   ├── frame-images.ts, gif.ts       Decode frames for a canvas; encode a GIF with one palette
+    │   ├── read-trace-file.ts            Reads a picked file as trace JSON
     │   ├── flame-chart.service.ts        The main thread's chart, its time range and its layout
     │   ├── flame-chart-export.service.ts SVG and PNG download
     │   └── download.ts                   Saves a blob as a file
