@@ -1,5 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from "@angular/core";
-import { TraceService } from "../../services/trace.service";
+import { ChangeDetectionStrategy, Component, signal } from "@angular/core";
 import { FilmStripComponent } from "../film-strip/film-strip";
 import { FlameChartComponent } from "../flame-chart/flame-chart";
 
@@ -20,15 +19,8 @@ const TOOLS: readonly { id: TraceTool; label: string }[] = [
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class TraceToolsComponent {
-  private readonly traceService = inject(TraceService);
-
   protected readonly tools = TOOLS;
   protected readonly activeTool = signal<TraceTool>("film-strip");
-
-  private readonly parsedTrace = this.traceService.currentParsedTrace;
-  protected readonly screenshots = computed(() => this.parsedTrace()?.screenshots ?? []);
-  protected readonly traceStartTime = computed(() => this.parsedTrace()?.metadata.startTime ?? 0);
-  protected readonly traceEndTime = computed(() => this.parsedTrace()?.metadata.endTime ?? 0);
 
   protected onSelectTool(tool: TraceTool): void {
     this.activeTool.set(tool);

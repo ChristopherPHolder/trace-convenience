@@ -1,27 +1,25 @@
 import { formatTimestamp } from "./time";
 import type { Screenshot } from "./types";
 
-export interface TimeRange {
-  /** Window start in ms, relative to the first screenshot. */
-  startMs: number;
-  /** Window end in ms, relative to the first screenshot. */
-  endMs: number;
+/** A stretch of a trace, as trace timestamps in microseconds. */
+export interface TimeWindow {
+  start: number;
+  end: number;
 }
 
 export interface FrameSelectionOptions {
-  /** Restrict frames to this window (plus one context frame on each side). */
-  timeRange?: TimeRange;
+  /**
+   * Restrict frames to this window, plus one context frame on each side. Frame
+   * times count from its start. Defaults to the first through the last
+   * screenshot.
+   */
+  window?: TimeWindow;
   /**
    * Re-sample the strip onto a fixed timeline, one frame every `intervalMs`,
    * each showing the most recent screenshot at that moment. Disabled when
    * omitted or <= 0.
    */
   intervalMs?: number;
-  /**
-   * Origin (µs) for `relativeTime` when no time range is set.
-   * Defaults to the first screenshot's timestamp.
-   */
-  baseTimestamp?: number;
 }
 
 export interface FilmStripFrame extends Screenshot {
@@ -46,7 +44,7 @@ export function screenshotSpanMs(screenshots: readonly Screenshot[]): number {
 
 /**
  * Picks the frames of a film strip from timestamp-sorted screenshots,
- * applying the optional time window and interval sampling.
+ * applying the optional window and interval sampling.
  */
 export function selectFilmStripFrames(
   screenshots: readonly Screenshot[],
@@ -54,23 +52,16 @@ export function selectFilmStripFrames(
 ): FilmStripFrame[] {
   if (screenshots.length === 0) return [];
 
-  const origin = screenshots[0].timestamp;
-  const window = options.timeRange
-    ? {
-        start: origin + options.timeRange.startMs * 1000,
-        end: origin + options.timeRange.endMs * 1000,
-      }
-    : null;
+  const window = options.window ?? {
+    start: screenshots[0].timestamp,
+    end: screenshots[screenshots.length - 1].timestamp,
+  };
 
-  const inWindow = window
-    ? filterToWindow(screenshots, window.start, window.end)
-    : [...screenshots];
+  const inWindow = filterToWindow(screenshots, window.start, window.end);
   const sampled: SampledScreenshot[] =
-    options.intervalMs && options.intervalMs > 0
+    options.intervalMs && options.intervalMs > 0 && screenshots.length > 1
       ? sampleAtInterval(inWindow, options.intervalMs, window)
       : inWindow;
-
-  const base = window?.start ?? options.baseTimestamp ?? origin;
 
   return sampled.map((shot, index) => {
     const displayTimestamp = shot.syntheticTimestamp ?? shot.timestamp;
@@ -82,7 +73,7 @@ export function selectFilmStripFrames(
       ...shot,
       index,
       displayTimestamp,
-      relativeTime: formatTimestamp(displayTimestamp, base),
+      relativeTime: formatTimestamp(displayTimestamp, window.start),
       delta: (displayTimestamp - previousDisplay) / 1000,
     };
   });
@@ -116,50 +107,27 @@ function filterToWindow(shots: readonly Screenshot[], start: number, end: number
 }
 
 /**
- * Re-samples screenshots onto a fixed timeline every `intervalMs`. With a
- * window, the timeline runs from window start to window end; otherwise from the
- * first to the last screenshot, with one extra step if the last screenshot
- * would otherwise be missed.
+ * Re-samples screenshots onto a fixed timeline every `intervalMs`, from the
+ * window's start to the first step at or after its end, so the last frame
+ * shows the screen once the end has passed.
  */
 function sampleAtInterval(
   shots: Screenshot[],
   intervalMs: number,
-  window: { start: number; end: number } | null,
+  window: TimeWindow,
 ): SampledScreenshot[] {
-  if (shots.length <= 1) return shots;
-
-  const startTime = window?.start ?? shots[0].timestamp;
-  const endTime = window?.end ?? shots[shots.length - 1].timestamp;
-  const durationMs = (endTime - startTime) / 1000;
+  const durationMs = Math.max(0, (window.end - window.start) / 1000);
+  // A small tolerance, so float error does not add a step past an exact end.
+  const steps = Math.ceil(durationMs / intervalMs - 1e-9);
 
   const sampled: SampledScreenshot[] = [];
   let shotIndex = 0;
-  let currentMs = 0;
-
-  while (currentMs <= durationMs) {
-    const syntheticTimestamp = startTime + currentMs * 1000;
+  for (let step = 0; step <= steps; step++) {
+    const syntheticTimestamp = window.start + step * intervalMs * 1000;
     while (shotIndex < shots.length - 1 && shots[shotIndex + 1].timestamp <= syntheticTimestamp) {
       shotIndex++;
     }
     sampled.push({ ...shots[shotIndex], syntheticTimestamp });
-    currentMs += intervalMs;
   }
-
-  // Without a window the timeline ends on the last real frame, and interval
-  // steps may not land on it. With a window the end is explicit, so never
-  // append past it.
-  if (!window) {
-    const last = sampled[sampled.length - 1];
-    if (
-      last?.syntheticTimestamp !== undefined &&
-      shots[shots.length - 1].timestamp > last.syntheticTimestamp
-    ) {
-      sampled.push({
-        ...shots[shotIndex],
-        syntheticTimestamp: startTime + currentMs * 1000,
-      });
-    }
-  }
-
   return sampled;
 }

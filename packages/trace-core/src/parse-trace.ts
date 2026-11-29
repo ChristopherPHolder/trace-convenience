@@ -1,14 +1,17 @@
 import { detectImageFormat, extractBase64FromDataUri } from "./image";
+import { MomentCollector } from "./moments";
 import type { ParsedTrace, Screenshot } from "./types";
 
 interface TraceEvent {
   name?: string;
   cat?: string;
+  ph?: string;
   ts?: number;
   args?: {
     snapshot?: string;
     dataUri?: string;
-    data?: string;
+    data?: unknown;
+    frame?: string;
   };
 }
 
@@ -18,7 +21,7 @@ interface ChromeTrace {
 
 /**
  * Parses a Chrome DevTools trace (already JSON-decoded) and extracts its screenshots,
- * sorted by timestamp.
+ * sorted by timestamp, and the moments a film strip can start or end at.
  *
  * Recognises `Screenshot` (devtools.screenshot category), `ScreencastFrame` and
  * `CaptureFrame` events.
@@ -34,9 +37,11 @@ export function parseTrace(traceContent: unknown): ParsedTrace {
   }
 
   const screenshots: Screenshot[] = [];
+  const moments = new MomentCollector();
 
   for (const event of traceEvents as TraceEvent[]) {
     if (!event || typeof event !== "object") continue;
+    moments.add(event);
 
     const timestamp = event.ts || 0;
 
@@ -85,6 +90,7 @@ export function parseTrace(traceContent: unknown): ParsedTrace {
 
   return {
     screenshots,
+    moments: moments.finish(),
     metadata: {
       startTime,
       endTime,

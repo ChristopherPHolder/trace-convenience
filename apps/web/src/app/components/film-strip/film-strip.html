@@ -24,6 +24,9 @@
           </svg>
           {{ totalDuration() }}
         </pb-badge>
+        @if (origin(); as origin) {
+        <pb-badge>0 ms = {{ origin }}</pb-badge>
+        }
       </div>
     </div>
 
@@ -139,6 +142,10 @@
       </div>
     </div>
   </div>
+
+  @for (notice of rangeNotices(); track notice) {
+  <pb-notice class="film-strip-notice">{{ notice }}</pb-notice>
+  }
 
   <div class="film-strip-scroll">
     <div class="film-strip-track">
@@ -286,7 +293,7 @@
           tone="overlay"
           class="preview-nav preview-nav-next"
           (click)="onNavigateNext(); $event.stopPropagation()"
-          [disabled]="selected.index === screenshots().length - 1"
+          [disabled]="selected.index === displayedCount() - 1"
           aria-label="Next screenshot"
           title="Next (→)"
         >

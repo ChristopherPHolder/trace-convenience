@@ -11,6 +11,11 @@ const shotsAtMs = (...offsetsMs: number[]): Screenshot[] =>
     format: "jpeg",
   }));
 
+const windowMs = (startMs: number, endMs: number) => ({
+  start: ORIGIN + startMs * 1000,
+  end: ORIGIN + endMs * 1000,
+});
+
 const dataOf = (frames: { data: string }[]) => frames.map((f) => f.data);
 const displayMsOf = (frames: { displayTimestamp: number }[]) =>
   frames.map((f) => (f.displayTimestamp - ORIGIN) / 1000);
@@ -30,7 +35,7 @@ describe("selectFilmStripFrames", () => {
     expect(
       selectFilmStripFrames([], {
         intervalMs: 100,
-        timeRange: { startMs: 0, endMs: 10 },
+        window: { start: ORIGIN, end: ORIGIN + 10_000 },
       }),
     ).toEqual([]);
   });
@@ -45,20 +50,13 @@ describe("selectFilmStripFrames", () => {
       expect(frames.map((f) => f.delta)).toEqual([0, 250, 950]);
       expect(frames.every((f) => f.syntheticTimestamp === undefined)).toBe(true);
     });
-
-    it("measures relative time from baseTimestamp when given", () => {
-      const frames = selectFilmStripFrames(shotsAtMs(0, 250), {
-        baseTimestamp: ORIGIN - 1_000_000,
-      });
-      expect(frames.map((f) => f.relativeTime)).toEqual(["1.00s", "1.25s"]);
-    });
   });
 
-  describe("time range", () => {
+  describe("window", () => {
     it("keeps frames in the window plus one context frame on each side", () => {
       const shots = shotsAtMs(0, 100, 200, 300, 400, 500);
       const frames = selectFilmStripFrames(shots, {
-        timeRange: { startMs: 150, endMs: 350 },
+        window: windowMs(150, 350),
       });
 
       // 100 is on screen at 150, 400 is the first frame showing the state after 350.
@@ -67,17 +65,23 @@ describe("selectFilmStripFrames", () => {
 
     it("does not add context frames when boundaries land exactly on frames", () => {
       const frames = selectFilmStripFrames(shotsAtMs(0, 100, 200, 300), {
-        timeRange: { startMs: 100, endMs: 200 },
+        window: windowMs(100, 200),
       });
       expect(displayMsOf(frames)).toEqual([100, 200]);
     });
 
-    it("measures relative time from the window start, ignoring baseTimestamp", () => {
+    it("measures relative time from the window start", () => {
       const frames = selectFilmStripFrames(shotsAtMs(0, 100, 200), {
-        timeRange: { startMs: 50, endMs: 200 },
-        baseTimestamp: 0,
+        window: windowMs(50, 200),
       });
       expect(frames.map((f) => f.relativeTime)).toEqual(["-50ms", "50ms", "150ms"]);
+    });
+
+    it("starts at the first screenshot when the window starts before it", () => {
+      const frames = selectFilmStripFrames(shotsAtMs(0, 100, 200), {
+        window: windowMs(-150, 200),
+      });
+      expect(frames.map((f) => f.relativeTime)).toEqual(["150ms", "250ms", "350ms"]);
     });
   });
 
@@ -114,19 +118,39 @@ describe("selectFilmStripFrames", () => {
     });
   });
 
-  describe("time range with interval sampling", () => {
+  describe("window with interval sampling", () => {
     it("runs the timeline from window start to window end, not past it", () => {
       // Regression: an 8400-8600ms window used to sample out to the next real
       // frame at ~9118ms.
       const shots = shotsAtMs(0, 8300, 8450, 9118);
       const frames = selectFilmStripFrames(shots, {
-        timeRange: { startMs: 8400, endMs: 8600 },
+        window: windowMs(8400, 8600),
         intervalMs: 100,
       });
 
       expect(displayMsOf(frames)).toEqual([8400, 8500, 8600]);
       expect(dataOf(frames)).toEqual(["frame1", "frame2", "frame2"]);
       expect(frames.map((f) => f.relativeTime)).toEqual(["0ms", "100ms", "200ms"]);
+    });
+
+    it("ends on the first step at or after the window end", () => {
+      const frames = selectFilmStripFrames(shotsAtMs(0, 100, 200, 300, 400), {
+        window: windowMs(0, 250),
+        intervalMs: 100,
+      });
+
+      expect(displayMsOf(frames)).toEqual([0, 100, 200, 300]);
+      expect(dataOf(frames)).toEqual(["frame0", "frame1", "frame2", "frame3"]);
+    });
+
+    it("shows the first screenshot at steps before it", () => {
+      const frames = selectFilmStripFrames(shotsAtMs(0, 100), {
+        window: windowMs(-200, 100),
+        intervalMs: 100,
+      });
+
+      expect(frames.map((f) => f.relativeTime)).toEqual(["0ms", "100ms", "200ms", "300ms"]);
+      expect(dataOf(frames)).toEqual(["frame0", "frame0", "frame0", "frame1"]);
     });
   });
 });

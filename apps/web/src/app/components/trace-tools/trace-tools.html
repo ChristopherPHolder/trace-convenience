@@ -21,11 +21,7 @@
   [attr.aria-labelledby]="'tool-tab-' + activeTool()"
 >
   @switch (activeTool()) { @case ("film-strip") {
-  <app-film-strip
-    [screenshots]="screenshots()"
-    [startTime]="traceStartTime()"
-    [endTime]="traceEndTime()"
-  />
+  <app-film-strip />
   } @case ("flame-chart") {
   <app-flame-chart />
   } }

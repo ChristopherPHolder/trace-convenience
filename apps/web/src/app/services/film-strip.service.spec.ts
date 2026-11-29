@@ -1,5 +1,10 @@
 import { TestBed } from "@angular/core/testing";
-import { traceFile, traceWithScreenshotsAt } from "../../testing/trace-fixture";
+import {
+  markAt,
+  navigationStartAt,
+  traceFile,
+  traceWithScreenshotsAt,
+} from "../../testing/trace-fixture";
 import { FilmStripSettingsService } from "./film-strip-settings.service";
 import { FilmStripService } from "./film-strip.service";
 import { TraceService } from "./trace.service";
@@ -45,24 +50,53 @@ describe("FilmStripService", () => {
     ]);
   });
 
-  it("limits the frames to the time range", () => {
-    traceService.addFile(traceFile(), traceWithScreenshotsAt([0, 100, 200, 300, 400]));
+  it("starts and ends the strip at the chosen events", () => {
+    traceService.addFile(
+      traceFile(),
+      traceWithScreenshotsAt([0, 100, 200, 300, 400], [markAt("tap", 150), markAt("done", 320)]),
+    );
 
-    settings.setStartTimeMs(100);
-    settings.setEndTimeMs(300);
-    settings.setUseTimeRangeFilter(true);
+    settings.setStart({ type: "mark", name: "tap" });
+    settings.setEnd({ type: "mark", name: "done" });
 
-    expect(service.frames().map((frame) => frame.data)).toEqual(["frame1", "frame2", "frame3"]);
+    // One frame of context on each side: the screen at the tap and once done.
+    expect(service.frames().map((frame) => frame.data)).toEqual([
+      "frame1",
+      "frame2",
+      "frame3",
+      "frame4",
+    ]);
+    expect(service.frames().map((frame) => frame.relativeTime)).toEqual([
+      "-50ms",
+      "50ms",
+      "150ms",
+      "250ms",
+    ]);
   });
 
-  it("applies the settings to screenshots it is given", () => {
-    const screenshots = [
-      { timestamp: 1_000_000, data: "a", format: "jpeg" as const },
-      { timestamp: 2_000_000, data: "b", format: "jpeg" as const },
-    ];
+  it("lists the start and end events the trace has", () => {
+    traceService.addFile(
+      traceFile(),
+      traceWithScreenshotsAt([0, 100], [navigationStartAt(-20), markAt("tap", 50)]),
+    );
 
-    const frames = service.selectFrames(screenshots, 0);
+    expect(service.startAnchors()).toEqual([
+      { type: "first-screenshot" },
+      { type: "navigation-start" },
+      { type: "mark", name: "tap" },
+    ]);
+    expect(service.endAnchors()).toEqual([
+      { type: "last-screenshot" },
+      { type: "mark", name: "tap" },
+    ]);
+  });
 
-    expect(frames.map((frame) => frame.relativeTime)).toEqual(["1.00s", "2.00s"]);
+  it("falls back to the screenshots for events the trace does not have", () => {
+    traceService.addFile(traceFile(), traceWithScreenshotsAt([0, 100]));
+
+    settings.setStart({ type: "navigation-start" });
+
+    expect(service.range()?.unresolved).toEqual(["start"]);
+    expect(service.frames().map((frame) => frame.relativeTime)).toEqual(["0ms", "100ms"]);
   });
 });

@@ -1,26 +1,14 @@
-import {
-  Component,
-  ChangeDetectionStrategy,
-  input,
-  signal,
-  computed,
-  inject,
-  effect,
-} from "@angular/core";
-import {
-  formatTimestamp,
-  screenshotSpanMs,
-  toDataUri,
-  type Screenshot,
-} from "@trace-convenience/trace-core";
+import { Component, ChangeDetectionStrategy, signal, computed, inject } from "@angular/core";
+import { describeAnchor, formatTimestamp, toDataUri } from "@trace-convenience/trace-core";
 import { FilmStripExportService } from "../../services/film-strip-export.service";
 import { FilmStripSettingsService } from "../../services/film-strip-settings.service";
 import { FilmStripService } from "../../services/film-strip.service";
-import { PbBadge, PbButton, PbDescription, PbIconButton } from "../../design-system";
+import { PbBadge, PbButton, PbDescription, PbIconButton, PbNotice } from "../../design-system";
 
+/** The film strip of the loaded trace, with its preview and download. */
 @Component({
   selector: "app-film-strip",
-  imports: [PbBadge, PbButton, PbDescription, PbIconButton],
+  imports: [PbBadge, PbButton, PbDescription, PbIconButton, PbNotice],
   templateUrl: "./film-strip.html",
   styleUrl: "./film-strip.scss",
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -29,11 +17,6 @@ export class FilmStripComponent {
   private readonly settingsService = inject(FilmStripSettingsService);
   private readonly filmStripService = inject(FilmStripService);
   private readonly exportService = inject(FilmStripExportService);
-
-  // Input properties
-  readonly screenshots = input.required<Screenshot[]>();
-  readonly startTime = input<number>(0);
-  readonly endTime = input<number>(0);
 
   // State
   protected readonly selectedIndex = signal<number | null>(null);
@@ -51,25 +34,14 @@ export class FilmStripComponent {
   protected readonly maxInterval = 2000; // 2s maximum
   protected readonly intervalStep = 10; // 10ms steps
 
-  // Update max time when screenshots change
-  constructor() {
-    effect(() => {
-      const durationMs = this.totalDurationMs();
-      this.settingsService.setMaxTimeMs(durationMs);
-    });
-  }
-
   // Computed properties
-  protected readonly hasScreenshots = computed(() => this.screenshots().length > 0);
+  protected readonly hasScreenshots = computed(
+    () => this.filmStripService.screenshots().length > 0,
+  );
 
-  // Calculate the total duration in milliseconds
-  protected readonly totalDurationMs = computed(() => screenshotSpanMs(this.screenshots()));
-
-  // FilmStripService applies the time-range and interval settings.
+  // FilmStripService applies the start, end and interval settings.
   protected readonly screenshotsWithMetadata = computed(() =>
-    this.filmStripService
-      .selectFrames(this.screenshots(), this.startTime())
-      .map((frame) => ({ ...frame, dataUri: toDataUri(frame) })),
+    this.filmStripService.frames().map((frame) => ({ ...frame, dataUri: toDataUri(frame) })),
   );
 
   protected readonly selectedScreenshot = computed(() => {
@@ -78,15 +50,42 @@ export class FilmStripComponent {
     return this.screenshotsWithMetadata()[index] || null;
   });
 
+  /** How long the strip runs, from its start to its end. */
   protected readonly totalDuration = computed(() => {
-    const start = this.startTime();
-    const end = this.endTime();
-    return formatTimestamp(end, start);
+    const range = this.filmStripService.range();
+    return range ? formatTimestamp(range.end, range.start) : "0ms";
+  });
+
+  /** What `0 ms` stands for, when the strip does not start at the first screenshot. */
+  protected readonly origin = computed(() => {
+    const start = this.settingsService.start();
+    const range = this.filmStripService.range();
+    if (start.type === "first-screenshot" || !range || range.unresolved.includes("start")) {
+      return null;
+    }
+    return describeAnchor(start);
+  });
+
+  /** Why the strip does not start or end where the settings say. */
+  protected readonly rangeNotices = computed(() => {
+    const unresolved = this.filmStripService.range()?.unresolved ?? [];
+    const notices: string[] = [];
+    if (unresolved.includes("start")) {
+      notices.push(
+        `This trace has no ${describeAnchor(this.settingsService.start())}, so the strip starts at the first screenshot.`,
+      );
+    }
+    if (unresolved.includes("end")) {
+      notices.push(
+        `This trace has no ${describeAnchor(this.settingsService.end())} after the start, so the strip ends at the last screenshot.`,
+      );
+    }
+    return notices;
   });
 
   protected readonly displayedCount = computed(() => this.screenshotsWithMetadata().length);
 
-  protected readonly totalCount = computed(() => this.screenshots().length);
+  protected readonly totalCount = computed(() => this.filmStripService.screenshots().length);
 
   protected readonly intervalLabel = computed(() => {
     const ms = this.minIntervalMs();

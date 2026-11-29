@@ -1,4 +1,13 @@
 import { inject, type WebMcpToolDescriptor, type WebMcpToolExecute } from "@angular/core";
+import {
+  describeAnchor,
+  formatAnchor,
+  parseEndAnchor,
+  parseStartAnchor,
+  resolveFilmStripRange,
+  type EndAnchor,
+  type StartAnchor,
+} from "@trace-convenience/trace-core";
 import { FilmStripExportService } from "../services/film-strip-export.service";
 import { FilmStripSettingsService } from "../services/film-strip-settings.service";
 import { FilmStripService } from "../services/film-strip.service";
@@ -42,21 +51,29 @@ function toFailure(error: unknown): ToolFailure {
   throw error;
 }
 
-/** What the tools report about the film strip. Times are in ms from the first screenshot. */
+/** What the tools report about the film strip. */
 export interface FilmStripState {
   /** `null` until the user loads a trace. */
   trace: { fileName: string; screenshotCount: number; durationMs: number } | null;
   settings: {
     /** 0 when the strip shows every screenshot. */
     intervalMs: number;
-    timeRangeEnabled: boolean;
-    timeRangeStartMs: number;
-    timeRangeEndMs: number;
+    /** What the strip starts at, for example `navigation-start` or `mark:tap`. */
+    start: string;
+    /** What the strip ends at, for example `lcp` or `1500ms`. */
+    end: string;
     showTimestamps: boolean;
   };
+  /**
+   * Where the strip starts and ends, in ms from the first screenshot, and which
+   * of `start` and `end` the trace lacks. `null` without screenshots.
+   */
+  range: { startMs: number; endMs: number; unresolved: ("start" | "end")[] } | null;
+  /** The values `start` and `end` can take for this trace, besides a time such as `500ms`. */
+  options: { start: string[]; end: string[] };
   frames: {
     count: number;
-    /** When each frame is shown. Capped at the first 200 frames. */
+    /** When each frame is shown, in ms from the start of the strip. Capped at the first 200 frames. */
     timesMs: number[];
     timesTruncated: boolean;
   };
@@ -70,7 +87,9 @@ function readState(): FilmStripState {
 
   const screenshots = filmStrip.screenshots();
   const frames = filmStrip.frames();
-  const origin = screenshots[0]?.timestamp ?? 0;
+  const range = filmStrip.range();
+  const firstScreenshot = screenshots[0]?.timestamp ?? 0;
+  const origin = range?.start ?? firstScreenshot;
 
   return {
     trace: file && {
@@ -80,10 +99,18 @@ function readState(): FilmStripState {
     },
     settings: {
       intervalMs: settings.useIntervalFiltering() ? settings.minIntervalMs() : 0,
-      timeRangeEnabled: settings.useTimeRangeFilter(),
-      timeRangeStartMs: settings.startTimeMs(),
-      timeRangeEndMs: settings.endTimeMs(),
+      start: formatAnchor(settings.start()),
+      end: formatAnchor(settings.end()),
       showTimestamps: settings.exportShowTimestamps(),
+    },
+    range: range && {
+      startMs: Math.round((range.start - firstScreenshot) / 1000),
+      endMs: Math.round((range.end - firstScreenshot) / 1000),
+      unresolved: range.unresolved,
+    },
+    options: {
+      start: filmStrip.startAnchors().map(formatAnchor),
+      end: filmStrip.endAnchors().map(formatAnchor),
     },
     frames: {
       count: frames.length,
@@ -99,20 +126,16 @@ const getFilmStripState: WebMcpToolDescriptor = {
   name: "get_film_strip_state",
   title: "Get film strip state",
   description:
-    "Reports the loaded trace, the film strip settings and when each displayed frame is shown. " +
-    "Times are in milliseconds from the first screenshot. `trace` is null until the user loads a trace file.",
+    "Reports the loaded trace, the film strip settings, where the strip starts and ends, " +
+    "what it can start and end at, and when each displayed frame is shown. " +
+    "Frame times are in milliseconds from the start of the strip; the range is in milliseconds from the first screenshot. " +
+    "`trace` is null until the user loads a trace file.",
   inputSchema: { type: "object", properties: {} },
   annotations: { readOnlyHint: true, untrustedContentHint: true },
   execute: () => readState(),
 };
 
-const SETTING_KEYS = [
-  "intervalMs",
-  "timeRangeStartMs",
-  "timeRangeEndMs",
-  "timeRangeEnabled",
-  "showTimestamps",
-] as const;
+const SETTING_KEYS = ["intervalMs", "start", "end", "showTimestamps"] as const;
 
 const updateFilmStripSettings: WebMcpToolDescriptor = {
   name: "update_film_strip_settings",
@@ -127,19 +150,18 @@ const updateFilmStripSettings: WebMcpToolDescriptor = {
         type: "integer",
         description: `Show one frame every this many milliseconds, from ${MIN_INTERVAL_MS} to ${MAX_INTERVAL_MS}. 0 shows every screenshot in the trace.`,
       },
-      timeRangeStartMs: {
-        type: "integer",
+      start: {
+        type: "string",
         description:
-          "Start of the time window, in milliseconds from the first screenshot. Setting it turns the time range on.",
+          "What the strip starts at; frame times count from it. One of first-screenshot, navigation-start, " +
+          "soft-navigation-start, first-input, mark:<name>, or a time after the first screenshot such as 500ms. " +
+          "get_film_strip_state lists the ones this trace has under options.start.",
       },
-      timeRangeEndMs: {
-        type: "integer",
+      end: {
+        type: "string",
         description:
-          "End of the time window, in milliseconds from the first screenshot. Setting it turns the time range on.",
-      },
-      timeRangeEnabled: {
-        type: "boolean",
-        description: "false shows the whole trace. true limits the strip to the time window.",
+          "What the strip ends at. One of last-screenshot, mark:<name>, lcp, last-layout-shift, " +
+          "or a time after the start such as 1500ms. get_film_strip_state lists the ones this trace has under options.end.",
       },
       showTimestamps: {
         type: "boolean",
@@ -165,16 +187,14 @@ const updateFilmStripSettings: WebMcpToolDescriptor = {
     }
 
     const intervalMs = optionalInteger(args, "intervalMs");
-    const startArg = optionalInteger(args, "timeRangeStartMs");
-    const endArg = optionalInteger(args, "timeRangeEndMs");
-    const timeRangeEnabled = optionalBoolean(args, "timeRangeEnabled");
+    const startText = optionalString(args, "start");
+    const endText = optionalString(args, "end");
     const showTimestamps = optionalBoolean(args, "showTimestamps");
 
     if (
       intervalMs === undefined &&
-      startArg === undefined &&
-      endArg === undefined &&
-      timeRangeEnabled === undefined &&
+      startText === undefined &&
+      endText === undefined &&
       showTimestamps === undefined
     ) {
       throw new ToolError(`Pass at least one setting: ${SETTING_KEYS.join(", ")}.`);
@@ -190,28 +210,25 @@ const updateFilmStripSettings: WebMcpToolDescriptor = {
       );
     }
 
+    const start = startText === undefined ? settings.start() : parsing(parseStartAnchor, startText);
+    const end = endText === undefined ? settings.end() : parsing(parseEndAnchor, endText);
     const maxMs = Math.ceil(filmStrip.totalDurationMs());
-    const startMs = startArg ?? settings.startTimeMs();
-    // The end is 0 until the strip has rendered once; the whole trace is the default.
-    const endMs = endArg ?? (settings.endTimeMs() || maxMs);
-    const setsWindow = startArg !== undefined || endArg !== undefined;
-    const turnsRangeOn = timeRangeEnabled ?? setsWindow;
-    if ((setsWindow || turnsRangeOn) && !(startMs >= 0 && startMs < endMs && endMs <= maxMs)) {
-      throw new ToolError(
-        `The time range must satisfy 0 <= timeRangeStartMs < timeRangeEndMs <= ${maxMs}. ` +
-          `Got ${startMs} to ${endMs}.`,
-      );
+    if (start.type === "time" && start.ms > maxMs) {
+      throw new ToolError(`A start time must be from 0ms to ${maxMs}ms. Got ${start.ms}ms.`);
+    }
+    if (end.type === "time" && end.ms <= 0) {
+      throw new ToolError("An end time must be more than 0ms after the start.");
+    }
+    if (startText !== undefined || endText !== undefined) {
+      checkResolves(start, end);
     }
 
     if (intervalMs !== undefined) {
       settings.setUseIntervalFiltering(intervalMs > 0);
       if (intervalMs > 0) settings.setMinIntervalMs(intervalMs);
     }
-    if (setsWindow || turnsRangeOn) {
-      settings.setStartTimeMs(startMs);
-      settings.setEndTimeMs(endMs);
-    }
-    if (setsWindow || timeRangeEnabled !== undefined) settings.setUseTimeRangeFilter(turnsRangeOn);
+    if (startText !== undefined) settings.setStart(start);
+    if (endText !== undefined) settings.setEnd(end);
     if (showTimestamps !== undefined) settings.setExportShowTimestamps(showTimestamps);
 
     return readState();
@@ -274,6 +291,44 @@ function optionalInteger(args: Record<string, unknown>, key: string): number | u
     throw new ToolError(`${key} must be a whole number. Got ${JSON.stringify(value)}.`);
   }
   return value;
+}
+
+function optionalString(args: Record<string, unknown>, key: string): string | undefined {
+  const value = args[key];
+  if (value === undefined) return undefined;
+  if (typeof value !== "string") {
+    throw new ToolError(`${key} must be a string. Got ${JSON.stringify(value)}.`);
+  }
+  return value;
+}
+
+/** Runs a trace-core parser, turning its error into one the agent sees. */
+function parsing<T>(parse: (text: string) => T, text: string): T {
+  try {
+    return parse(text);
+  } catch (error) {
+    throw new ToolError(error instanceof Error ? error.message : String(error));
+  }
+}
+
+/** Fails when the loaded trace does not have the start or the end. Runs in an injection context. */
+function checkResolves(start: StartAnchor, end: EndAnchor): void {
+  const trace = inject(TraceService).currentParsedTrace();
+  if (!trace || trace.screenshots.length === 0) {
+    throw new ToolError("The loaded trace has no screenshots, so the strip has no start or end.");
+  }
+  const options = inject(FilmStripService);
+  const range = resolveFilmStripRange(trace, { start, end });
+  if (range?.unresolved.includes("start")) {
+    throw new ToolError(
+      `This trace has no ${describeAnchor(start)}. It can start at ${options.startAnchors().map(formatAnchor).join(", ")}, or a time such as 500ms.`,
+    );
+  }
+  if (range?.unresolved.includes("end")) {
+    throw new ToolError(
+      `This trace has no ${describeAnchor(end)} after the start. It can end at ${options.endAnchors().map(formatAnchor).join(", ")}, or a time such as 1500ms.`,
+    );
+  }
 }
 
 function optionalBoolean(args: Record<string, unknown>, key: string): boolean | undefined {
